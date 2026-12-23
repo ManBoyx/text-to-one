@@ -41,7 +41,7 @@ export const adresseImageValide = (v: unknown): v is string => typeof v === 'str
 const ALIGNEMENTS = ['left', 'center', 'right', 'justify'] as const;
 const NUMÉROS: NumStyle[] = ['arabicPeriod', 'arabicParenR', 'alphaLcPeriod', 'alphaLcParenR', 'alphaUcPeriod', 'alphaUcParenR', 'romanLcPeriod', 'romanUcPeriod', 'arabicPlain'];
 
-function styleDeMorceau(o: Brut): RunStyle {
+export function styleDeMorceau(o: Brut): RunStyle {
   return sansVide({
     font: nettoyerPolice(o.font), size: nombreOuRien(o.size, 1, 4000), bold: booléen(o.bold), italic: booléen(o.italic), underline: booléen(o.underline), strike: booléen(o.strike), color: couleur(o.color), highlight: couleur(o.highlight),
     script: parmi(o.script, ['super', 'sub'] as const), caps: parmi(o.caps, ['all', 'small'] as const), spacing: nombreOuRien(o.spacing, -50, 200), link: nettoyerLien(o.link),
@@ -54,7 +54,7 @@ function puce(v: unknown): Bullet | null | undefined {
   const b = sansVide<Bullet>({ char: mot(o.char, 4), num: parmi(o.num, NUMÉROS), start: nombreOuRien(o.start, 1, 32767), color: couleur(o.color), size: nombreOuRien(o.size, 10, 400), font: nettoyerPolice(o.font) });
   return b.char || b.num ? b : undefined;
 }
-function styleDeParagraphe(o: Brut): ParaStyle {
+export function styleDeParagraphe(o: Brut): ParaStyle {
   return sansVide({
     align: parmi(o.align, ALIGNEMENTS), bullet: puce(o.bullet), margin: nombreOuRien(o.margin, 0, 4000), indent: nombreOuRien(o.indent, -4000, 4000), line: nombreOuRien(o.line, 0.1, 10), lineExact: nombreOuRien(o.lineExact, 1, 2000),
     before: nombreOuRien(o.before, 0, 2000), after: nombreOuRien(o.after, 0, 2000), rtl: oui(o.rtl),
@@ -140,7 +140,7 @@ function cellule(v: unknown): Cell {
   return sansVide<Cell>({ text: corps(o.text), fill: 'fill' in o ? remplissage(o.fill) : undefined, borders: Object.keys(bords).length ? bords : undefined, colspan: fini(o.colspan) && o.colspan > 1 ? Math.min(100, Math.round(o.colspan)) : undefined, rowspan: fini(o.rowspan) && o.rowspan > 1 ? Math.min(500, Math.round(o.rowspan)) : undefined, merged: oui(o.merged) });
 }
 
-function nettoyerObjet(brut: unknown, profondeur = 0): SlideObject | null {
+export function nettoyerObjet(brut: unknown, profondeur = 0): SlideObject | null {
   if (typeof brut !== 'object' || brut === null || profondeur > PROFONDEUR_MAX) return null;
   const o = brut as Brut;
   const ph = objetBrut(o.ph);
@@ -220,7 +220,7 @@ function dédoublonner(objets: SlideObject[], vus = new Set<string>()): SlideObj
   return objets;
 }
 
-function diapositive(v: unknown, dispositions: Set<string>): Slide {
+export function diapositive(v: unknown, dispositions: Set<string>): Slide {
   const s = objetBrut(v);
   const objects = dédoublonner(nettoyerObjets(s.objects));
   const anims = liste(s.anims, 1000).flatMap(animation);

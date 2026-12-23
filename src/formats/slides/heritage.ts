@@ -143,3 +143,9 @@ export function traitCommun(propre: Stroke | null, voisin: Stroke | null, propre
   if (voisinExplicite && !propreExplicite) return voisin;
   return !propre ? voisin : !voisin ? propre : propre.width >= voisin.width ? propre : voisin;
 }
+
+/** Le retrait d'une liste, selon la taille du texte et son niveau. */
+export const retraitDeListe = (taille: number, niveau = 0): Pick<LevelStyle, 'margin' | 'indent'> => {
+  const pas = Math.round(Math.max(18, taille * 1.35));
+  return { margin: pas * (niveau + 1), indent: -pas };
+};

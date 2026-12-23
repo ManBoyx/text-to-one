@@ -170,7 +170,7 @@ function dessinDeForme(o: ShapeObject, thème: Thème): SVGElement {
 
 // ---------- Texte ----------
 
-export const contexteDeTexte = (c: Contexte, origine: Origine, corps: TextBody | undefined): ContexteDeTexte => ({ thème: c.doc.theme, origine, numéro: c.numéro, échelle: corps?.scale ?? 1 });
+export const contexteDeTexte = (c: Contexte, origine: Origine): ContexteDeTexte => ({ thème: c.doc.theme, origine, numéro: c.numéro });
 
 /** Le cadre du texte d'une forme : marges, ancrage, sens d'écriture ; les paragraphes vont dans « .txt-corps ». */
 export function cadreDeTexte(o: ShapeObject, corps: TextBody, c: Contexte, origine: Origine): HTMLElement {
@@ -191,9 +191,10 @@ export function cadreDeTexte(o: ShapeObject, corps: TextBody, c: Contexte, origi
   }
   if (!mise.wrap) cadre.classList.add('sans-retour');
   const bloc = el('div', 'txt-corps');
+  if (corps.scale && corps.scale < 1) bloc.style.setProperty('--e', String(corps.scale));
   if (mise.columns && mise.columns > 1) Object.assign(bloc.style, { columnCount: String(mise.columns), columnGap: '24px' });
   if (!mise.wrap) bloc.style.alignSelf = { left: 'flex-start', center: 'center', right: 'flex-end', justify: 'flex-start' }[corps.paragraphs[0]?.align ?? 'left'];
-  bloc.append(...rendreParagraphes(corps, contexteDeTexte(c, origine, corps)));
+  bloc.append(...rendreParagraphes(corps, contexteDeTexte(c, origine)));
   cadre.append(bloc);
   return cadre;
 }
@@ -292,7 +293,7 @@ function rendreTableau(o: TableObject, c: Contexte): HTMLElement {
       const bloc = el('div', 'txt-corps');
       if (mise.vert) bloc.style.writingMode = 'vertical-rl';
       if (mise.vert === 'vert270') bloc.style.transform = 'rotate(180deg)';
-      bloc.append(...rendreParagraphes(cellule.text, contexteDeTexte(c, origine, cellule.text)));
+      bloc.append(...rendreParagraphes(cellule.text, contexteDeTexte(c, origine)));
       td.append(bloc);
     });
   });
@@ -321,7 +322,7 @@ function habillerVide(élément: HTMLElement, o: ShapeObject, c: Contexte, origi
   élément.classList.add('est-vide');
   const invite = place?.prompt ?? (familleDePlace(o.ph!.type) === 'title' ? 'Titre' : 'Texte');
   const corps = élément.querySelector('.txt-corps');
-  if (corps) corps.replaceChildren(...rendreParagraphes({ ...o.text!, paragraphs: [{ ...o.text!.paragraphs[0], runs: [{ text: invite }] }] }, contexteDeTexte(c, origine, undefined)));
+  if (corps) corps.replaceChildren(...rendreParagraphes({ ...o.text!, paragraphs: [{ ...o.text!.paragraphs[0], runs: [{ text: invite }] }] }, contexteDeTexte(c, origine)));
   const outils = OUTILS_D_EMPLACEMENT.filter(([, , , t]) => t.test(o.ph!.type));
   if (!outils.length || o.w < 120 || o.h < 90) return;
   const barre = el('div', 'ph-outils');
