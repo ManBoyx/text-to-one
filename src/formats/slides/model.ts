@@ -69,8 +69,7 @@ export interface ParaStyle {
   line?: number;
   /** Interligne exact, en points ; l'emporte sur `line`. */
   lineExact?: number;
-  /** Espace avant et après, en points. */
-  /** Espace avant, en points ; négatif, c'est un pourcentage de la hauteur de ligne. */
+  /** Espaces avant et après, en points ; négatifs, ce sont des pourcentages de la hauteur de ligne. */
   before?: number;
   after?: number;
   rtl?: boolean;

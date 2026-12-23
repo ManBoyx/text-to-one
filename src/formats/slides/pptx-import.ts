@@ -12,6 +12,7 @@ import { DEGRÉ, enPx, fondDeThème, lireCorps, lireCouleurDml, lireEffets, lire
 import { lireTracéLibre } from './geometrie';
 import { NIVEAU_DE_BASE, aspectDeCellule, traitCommun } from './heritage';
 import { estVideTexte, forme, nouvelId, sansVide, texteDe, tousLesObjets, type Anim, type AnimEffect, type Borders, type Cell, type Fill, type GroupObject, type ImageObject, type LevelStyle, type MediaObject, type Place, type Placeholder, type ShapeObject, type Slide, type SlideLayout, type SlideObject, type SlidesDoc, type Stroke, type TableLook, type TableObject, type TextLayout, type Transition, type TransitionType } from './model';
+import { phrasesDePerte } from './pertes';
 import { nettoyerPolice, nettoyerPrésentation } from './ttp';
 import { documentVide, familleDePlace, objetDePlace, placeDe } from './themes';
 
@@ -444,23 +445,6 @@ function lireLecteurs(racine: Element, noms: Map<string, string>, objets: Map<st
 // ---------- Présentation ----------
 
 const cloner = <T,>(v: T): T => structuredClone(v);
-const PHRASES: [string, (n: number) => string][] = [
-  ['smartart', (n) => `${n > 1 ? `${n} graphiques SmartArt ont été convertis` : 'Un graphique SmartArt a été converti'} en formes : leur texte et leur aspect sont gardés, mais plus leur disposition automatique.`],
-  ['emf', (n) => `${n > 1 ? `${n} images sont` : 'Une image est'} dans un format de dessin Windows (EMF ou WMF) que Text to One ne sait pas afficher.`],
-  ['image', (n) => `${n > 1 ? `${n} images manquent` : 'Une image manque'} dans le fichier ou ${n > 1 ? 'sont' : 'est'} dans un format inconnu.`],
-  ['média', (n) => `${n > 1 ? `${n} sons ou vidéos` : 'Un son ou une vidéo'} n'${n > 1 ? 'ont' : 'a'} pas pu être repris (fichier extérieur ou format non lisible) : seule l'image reste.`],
-  ['gros-média', () => 'Une vidéo ou un son de plus de 25 Mo n’a pas été repris : seule son image reste.'],
-  ['graphique', (n) => `${n > 1 ? `${n} graphiques sont` : 'Un graphique est'} d'un type que Text to One ne connaît pas.`],
-  ['objet', (n) => `${n > 1 ? `${n} objets venant` : 'Un objet venant'} d'un autre logiciel ne ${n > 1 ? 'peuvent' : 'peut'} plus être ${n > 1 ? 'modifiés' : 'modifié'} : ${n > 1 ? 'leur' : 'son'} image est gardée.`],
-  ['formule', () => 'Les formules mathématiques sont reprises en texte simple.'],
-  ['encre', () => 'Les dessins à main levée (encre) n’ont pas été repris.'],
-  ['trajectoire', () => 'Les animations qui suivent une trajectoire sont remplacées par un mouvement simple.'],
-  ['commentaire', () => 'Les commentaires n’ont pas été repris.'],
-  ['macro', () => 'Les macros du fichier ne sont pas reprises : elles ne seront pas dans la copie enregistrée.'],
-  ['diapo', (n) => `${n > 1 ? `${n} diapositives étaient illisibles` : 'Une diapositive était illisible'} et n'${n > 1 ? 'ont' : 'a'} pas pu être ${n > 1 ? 'reprises' : 'reprise'}.`],
-];
-export const phrasesDePerte = (pertes: Map<string, number>): string[] => PHRASES.flatMap(([clé, phrase]) => (pertes.has(clé) ? [phrase(pertes.get(clé)!)] : []));
-
 const INVITES: Record<string, string> = { title: 'Titre', ctrTitle: 'Titre de la présentation', subTitle: 'Sous-titre', pic: 'Image', dt: 'Date', ftr: 'Pied de page', sldNum: 'N°' };
 
 export function importerPptx(octets: Uint8Array): { doc: SlidesDoc; warnings: string[] } {
