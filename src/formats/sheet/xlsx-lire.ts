@@ -6,8 +6,8 @@ import { CORRESPONDANCE, THÈME_PAR_DÉFAUT, couleurDrawingML, couleurExcel, lir
 import { lireGraphique } from '../ooxml/graphique';
 import { PaquetOoxml } from '../ooxml/paquet';
 import { analyserXml, attr, attrNombre, descendants, enfants, estOui, premier } from '../xml';
-import { Classeur, estFormule, saitCalculer } from './classeur';
-import { enToFrFormula, intersecter, shiftReferences } from './formula';
+import { vérifierCalculs, type FormuleLue } from './calculs';
+import { enToFrFormula, shiftReferences } from './formula';
 import { Axe } from './geometrie';
 import {
   MAX_COLS, MAX_ROWS, POLICE, TAILLE, address, contient, impressionParDéfaut, lireRéférence, lireZone, lireZones, nomLibre, parseAddress, écrireRéférence, écrireZone,
@@ -16,10 +16,12 @@ import {
 import { estFormatDeDate, formater } from './nombres';
 
 const INVALIDE = "Ce fichier n'est pas un classeur Excel valide.";
+/** Un booléen écrit « 1 » ou « true ». */
+const vrai = (e: Element | null | undefined, n: string): boolean => ['1', 'true'].includes(attr(e, n) ?? '');
 const PAPIERS: Record<number, string> = { 1: 'lettre', 5: 'legal', 8: 'a3', 9: 'a4', 11: 'a5' };
 
 /** Les formats de nombre qu'Excel ne décrit pas dans le fichier, tels qu'il les montre en français. */
-const FORMATS_INTERNES: Record<number, string> = {
+export const FORMATS_INTERNES: Record<number, string> = {
   1: '0', 2: '0.00', 3: '#,##0', 4: '#,##0.00', 5: '#,##0 "€"', 6: '#,##0 "€";[Red]-#,##0 "€"', 7: '#,##0.00 "€"', 8: '#,##0.00 "€";[Red]-#,##0.00 "€"', 9: '0%', 10: '0.00%', 11: '0.00E+00', 12: '# ?/?', 13: '# ??/??', 14: 'dd/mm/yyyy', 15: 'd-mmm-yy', 16: 'd-mmm', 17: 'mmm-yy', 18: 'h:mm AM/PM', 19: 'h:mm:ss AM/PM', 20: 'h:mm', 21: 'h:mm:ss', 22: 'dd/mm/yyyy h:mm',
   37: '#,##0;-#,##0', 38: '#,##0;[Red]-#,##0', 39: '#,##0.00;-#,##0.00', 40: '#,##0.00;[Red]-#,##0.00', 41: '_-* #,##0_-;-* #,##0_-;_-* "-"_-;_-@_-', 42: '_-* #,##0 "€"_-;-* #,##0 "€"_-;_-* "-" "€"_-;_-@_-', 43: '_-* #,##0.00_-;-* #,##0.00_-;_-* "-"??_-;_-@_-', 44: '_-* #,##0.00 "€"_-;-* #,##0.00 "€"_-;_-* "-"?? "€"_-;_-@_-', 45: 'mm:ss', 46: '[h]:mm:ss', 47: 'mm:ss.0', 48: '##0.0E+0', 49: '@',
 };
@@ -159,16 +161,6 @@ function champ(f: string | null | undefined, traduire: (f: string) => string): s
   return traduire(f);
 }
 
-/** Une formule du fichier, avec le résultat qu'Excel lui avait trouvé. */
-interface FormuleLue {
-  f: number;
-  a: string;
-  v: Contenu | undefined;
-  matrice?: { zone: Range; valeurs: [string, Contenu][] };
-  /** Écrite comme une formule de tableau : elle a le droit de s'étaler. */
-  dynamique?: boolean;
-  essayée?: boolean;
-}
 
 export interface Lecture { doc: SheetDoc; warnings: string[] }
 
@@ -212,7 +204,7 @@ export function importXlsx(octets: Uint8Array): Lecture {
       const zone = t && lireZone(attr(t, 'ref') ?? '');
       if (!t || !zone) continue;
       const info = premier(t, 'tableStyleInfo');
-      tableaux.push({ nom: attr(t, 'displayName') ?? attr(t, 'name') ?? '', feuille: noms[i], zone, colonnes: enfants(premier(t, 'tableColumns'), 'tableColumn').map((c) => décoder(attr(c, 'name') ?? '')), entête: attr(t, 'headerRowCount') !== '0', total: Number(attr(t, 'totalsRowCount') ?? 0) > 0, style: attr(info, 'name') ?? '', bandes: attr(info, 'showRowStripes') === '1', filtre: premier(t, 'autoFilter') });
+      tableaux.push({ nom: attr(t, 'displayName') ?? attr(t, 'name') ?? '', feuille: noms[i], zone, colonnes: enfants(premier(t, 'tableColumns'), 'tableColumn').map((c) => décoder(attr(c, 'name') ?? '')), entête: attr(t, 'headerRowCount') !== '0', total: Number(attr(t, 'totalsRowCount') ?? 0) > 0, style: attr(info, 'name') ?? '', bandes: vrai(info, 'showRowStripes'), filtre: premier(t, 'autoFilter') });
     }
   });
 
@@ -267,7 +259,7 @@ export function importXlsx(octets: Uint8Array): Lecture {
     const réglages = premier(e, 'sheetFormatPr');
     const hauteurDéfaut = attrNombre(réglages, 'defaultRowHeight');
     f.hauteurDefaut = Math.round(((hauteurDéfaut ?? 15) * 96) / 72);
-    f.largeurDefaut = Math.round((attrNombre(réglages, 'defaultColWidth') ?? (attrNombre(réglages, 'baseColWidth') ?? 8) + 1.14) * 7);
+    f.largeurDefaut = Math.round((attrNombre(réglages, 'defaultColWidth') || (attrNombre(réglages, 'baseColWidth') ?? 8) + 1.14) * 7);
     const toutesMasquées = estOui(réglages, 'zeroHeight') && attr(réglages, 'zeroHeight') !== null;
     for (const c of enfants(premier(e, 'cols'), 'col')) {
       const [min, max] = [(attrNombre(c, 'min') ?? 1) - 1, Math.min(MAX_COLS, attrNombre(c, 'max') ?? 1) - 1];
@@ -329,7 +321,7 @@ export function importXlsx(octets: Uint8Array): Lecture {
         if (type === 's') valeur = partagés[Number(v)] || undefined;
         else if (type === 'inlineStr') valeur = décoder([...dedans.matchAll(/<(?:\w+:)?t\b[^>]*>([^<]*)</g)].map((t) => t[1]).join('')) || undefined;
         else if (v === undefined) valeur = undefined;
-        else if (type === 'str') valeur = décoder(v);
+        else if (type === 'str') valeur = décoder(v) || (dedans.includes('<f') ? '' : undefined);
         else if (type === 'b') valeur = v.trim() === '1' || v.trim() === 'true';
         else if (type === 'e') valeur = ({ '#NAME?': '#NOM?', '#VALUE!': '#VALEUR!', '#NUM!': '#NOMBRE!', '#NULL!': '#NUL!' } as Record<string, string>)[v] ?? v;
         else if (type === 'd') { const j = Date.parse(v.endsWith('Z') || /[+-]\d\d:\d\d$/.test(v) ? v : `${v}Z`); valeur = Number.isNaN(j) ? v : (j - Date.UTC(1899, 11, 30)) / 86400000; }
@@ -442,7 +434,7 @@ export function importXlsx(octets: Uint8Array): Lecture {
         const formules = enfants(x).filter((y) => y.localName === 'formula' || y.localName === 'f').map((y) => y.textContent ?? '');
         const lire = (t: string | undefined) => champ(t, traduire(origine.r1, origine.c1));
         const style = styles.règles[attrNombre(x, 'dxfId') ?? -1] ?? {};
-        const base = { zone, ...(attr(x, 'stopIfTrue') === '1' ? { stop: true as const } : {}) };
+        const base = { zone, ...(vrai(x, 'stopIfTrue') ? { stop: true as const } : {}) };
         const net = { ...base, style };
         const texte = attr(x, 'text') ?? undefined;
         let g: RègleDeFormat | null = null;
@@ -466,7 +458,7 @@ export function importXlsx(octets: Uint8Array): Lecture {
         else if (type === 'containsErrors' || type === 'notContainsErrors') g = { ...net, type: 'formule', a: `=${type === 'containsErrors' ? '' : 'NON('}ESTERREUR(${address(origine.r1, origine.c1)})${type === 'containsErrors' ? '' : ')'}` };
         else if (type === 'duplicateValues') g = { ...net, type: 'doublons' };
         else if (type === 'uniqueValues') g = { ...net, type: 'uniques' };
-        else if (type === 'top10') g = { ...net, type: 'rang', op: attr(x, 'bottom') === '1' ? 'bas' : 'haut', n: attrNombre(x, 'rank') ?? 10, ...(attr(x, 'percent') === '1' ? { pct: true as const } : {}) };
+        else if (type === 'top10') g = { ...net, type: 'rang', op: vrai(x, 'bottom') ? 'bas' : 'haut', n: attrNombre(x, 'rank') ?? 10, ...(vrai(x, 'percent') ? { pct: true as const } : {}) };
         else if (type === 'aboveAverage') g = { ...net, type: 'moyenne', op: attr(x, 'aboveAverage') === '0' ? 'dessous' : 'dessus' };
         else if (type === 'timePeriod') { const op = ({ today: 'aujourdhui', yesterday: 'hier', tomorrow: 'demain', thisWeek: 'semaine', thisMonth: 'mois' } as const)[(attr(x, 'timePeriod') ?? '') as 'today']; if (op) g = { ...net, type: 'date', op }; }
         else if (type === 'colorScale') g = { ...base, type: 'echelle', bornes: bornes(premier(x, 'colorScale')) };
@@ -494,7 +486,7 @@ export function importXlsx(octets: Uint8Array): Lecture {
       if (type === 'liste' && a && !a.startsWith('=')) a = a.split(',').map((x) => x.trim()).join(';');
       if (type === 'liste' && /^(TRUE;FALSE|VRAI;FAUX)$/i.test(a ?? '')) return [{ zone, type: 'case' }];
       if (type === 'date') [a, b] = [a, b].map((x) => (x && /^\d+(,\d+)?$/.test(x) ? formater(Number(x.replace(',', '.')), 'dd/mm/yyyy').texte : x));
-      const base = { zone, ...(attr(v, 'prompt') ? { aide: décoder(attr(v, 'prompt')!) } : {}), ...(attr(v, 'error') ? { erreur: décoder(attr(v, 'error')!) } : {}), ...(['warning', 'information'].includes(attr(v, 'errorStyle') ?? '') || attr(v, 'showErrorMessage') !== '1' ? { souple: true as const } : {}) };
+      const base = { zone, ...(attr(v, 'prompt') ? { aide: décoder(attr(v, 'prompt')!) } : {}), ...(attr(v, 'error') ? { erreur: décoder(attr(v, 'error')!) } : {}), ...(['warning', 'information'].includes(attr(v, 'errorStyle') ?? '') || !vrai(v, 'showErrorMessage') ? { souple: true as const } : {}) };
       return [{ ...base, type, ...(type === 'liste' || type === 'formule' ? {} : { op: (OPÉRATEURS[attr(v, 'operator') ?? 'between'] ?? 'entre') as Validation['op'] }), ...(a ? { a } : {}), ...(b ? { b } : {}) }];
     });
   }
@@ -507,7 +499,7 @@ export function importXlsx(octets: Uint8Array): Lecture {
       const k = attr(c, 'colId') ?? '';
       const f = premier(c, 'filters');
       const l = enfants(premier(c, 'customFilters'), 'customFilter');
-      if (f && !enfants(f, 'dateGroupItem').length) colonnes[k] = { valeurs: [...enfants(f, 'filter').map((x) => attr(x, 'val') ?? ''), ...(attr(f, 'blank') === '1' ? [''] : [])] };
+      if (f && !enfants(f, 'dateGroupItem').length) colonnes[k] = { valeurs: [...enfants(f, 'filter').map((x) => attr(x, 'val') ?? ''), ...(vrai(f, 'blank') ? [''] : [])] };
       else if (l.length) {
         const brut = attr(l[0], 'val') ?? '';
         const op = OPÉRATEURS[attr(l[0], 'operator') ?? 'equal'] ?? '=';
@@ -563,9 +555,9 @@ export function importXlsx(octets: Uint8Array): Lecture {
       marges: { haut: marge('top', d.marges.haut), droite: marge('right', d.marges.droite), bas: marge('bottom', d.marges.bas), gauche: marge('left', d.marges.gauche) },
       ajuster: ajusté ? (attr(page, 'fitToHeight') === '0' ? 'largeur' : 'page') : null,
       echelle: attrNombre(page, 'scale') ?? 100,
-      quadrillage: attr(options, 'gridLines') === '1',
-      entetes: attr(options, 'headings') === '1',
-      centrer: attr(options, 'horizontalCentered') === '1',
+      quadrillage: vrai(options, 'gridLines'),
+      entetes: vrai(options, 'headings'),
+      centrer: vrai(options, 'horizontalCentered'),
       entete: bande('oddHeader'),
       pied: bande('oddFooter'),
     };
@@ -601,7 +593,7 @@ export function importXlsx(octets: Uint8Array): Lecture {
         if (!lu) { manques.add('certains graphiques'); continue; }
         const { graphique: g, refs } = lu;
         const zone = (t: string | undefined): string | undefined => { const x = t ? lireRéférence(t.replace(/^\(|\)$/g, '').split(/,(?![^']*'!)/)[0]) : null; const n = x && (x.feuille === null ? feuille : nomRéel.get(x.feuille)); return x && n ? écrireRéférence(n, x.zone) : undefined; };
-        const series = g.séries.flatMap((s, i) => { const valeurs = zone(refs.séries[i]?.valeurs); const nom = zone(refs.séries[i]?.nom); const x = zone(refs.séries[i]?.x); return valeurs ? [{ valeurs, ...(nom ? { nom: `=${nom}` } : s.nom ? { nom: s.nom } : {}), ...(x ? { x } : {}), ...(s.couleur && s.couleur !== couleurDeRang(i) ? { couleur: s.couleur } : {}) }] : []; });
+        const series = g.séries.flatMap((s, i) => { const valeurs = zone(refs.séries[i]?.valeurs); const nom = zone(refs.séries[i]?.nom); const x = zone(refs.séries[i]?.x); return valeurs ? [{ valeurs, ...(nom ? { nom: `=${nom}` } : s.nom && s.nom !== `Série ${i + 1}` ? { nom: s.nom } : {}), ...(x ? { x } : {}), ...(s.couleur && s.couleur !== couleurDeRang(i) ? { couleur: s.couleur } : {}) }] : []; });
         // Un graphique dont les données ne sont pas dans le classeur est gardé en image.
         if (!series.length) { objets.push({ id: id(), ...base, image: `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(dessinerGraphique(g, base.l, base.h))))}`, ...(g.titre ? { alt: g.titre } : {}) }); continue; }
         const catégories = zone(refs.catégories);
@@ -614,60 +606,5 @@ export function importXlsx(octets: Uint8Array): Lecture {
       }
     }
     return objets;
-  }
-}
-
-/**
- * Refait tous les calculs et les compare aux résultats écrits dans le fichier : là où Text to One donne une erreur et pas Excel,
- * le résultat d'Excel est gardé. Le classeur montre ainsi les mêmes valeurs qu'à l'origine.
- */
-function vérifierCalculs(doc: SheetDoc, formules: FormuleLue[]): void {
-  if (!formules.length) return;
-  // Les noms qui montrent un autre classeur ne se calculent pas ici.
-  const ailleurs = (doc.noms ?? []).filter((n) => n.ref.includes('[')).map((n) => n.nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  const externes = ailleurs.length ? new RegExp(`(?<![\\wÀ-ÿ.])(${ailleurs.join('|')})(?![\\wÀ-ÿ.(!])`, 'i') : null;
-  const figer = (x: FormuleLue) => {
-    const f = doc.feuilles[x.f];
-    (f.resultats ??= {})[x.a] = x.v ?? '';
-    for (const [a, v] of x.matrice?.valeurs ?? []) if (a !== x.a) f.cellules[a] = typeof v === 'string' && v.startsWith('=') ? `'${v}` : v;
-  };
-  // Une formule ordinaire ne remplit que sa cellule : si la nôtre s'étale, elle prenait la cellule de sa ligne.
-  const recouper = (x: FormuleLue, sûr = false): boolean => {
-    const a = parseAddress(x.a)!;
-    const f = intersecter(doc.feuilles[x.f].cellules[x.a] as string, a.r, a.c, sûr);
-    if (f) doc.feuilles[x.f].cellules[x.a] = f;
-    return !!f;
-  };
-  const reste = formules.filter((x) => {
-    const t = doc.feuilles[x.f].cellules[x.a];
-    if (!estFormule(t)) return false;
-    if (saitCalculer(t) && !/'[^']*:[^']*'!|[\wÀ-ÿ]:[\wÀ-ÿ]+!/.test(t) && !(externes && externes.test(t))) {
-      if (!x.dynamique) recouper(x, true);
-      return true;
-    }
-    figer(x);
-    return false;
-  });
-  // Une formule figée peut en débloquer d'autres : deux passages suffisent en pratique.
-  for (let passage = 0; passage < 3; passage++) {
-    const c = new Classeur(doc);
-    let changé = false;
-    for (const x of reste) {
-      const f = doc.feuilles[x.f];
-      if (f.resultats?.[x.a] !== undefined) continue;
-      const { r, c: k } = parseAddress(x.a)!;
-      const v = c.valeur(r, k, c.feuilles[x.f]);
-      const erreur = typeof v === 'object' && v !== null;
-      const f0 = c.feuilles[x.f];
-      if (!x.matrice && !x.essayée && (erreur || (!x.dynamique && c.étalement(r, k, f0)))) { x.essayée = true; if (recouper(x)) { changé = true; continue; } }
-      const attendue = typeof x.v === 'string' && /^#(N\/A|[A-ZÉ/0-9]+[!?])$/.test(x.v);
-      if (erreur && !attendue && x.v !== undefined) { figer(x); changé = true; continue; }
-      if (x.matrice && !erreur) {
-        const z = c.étalement(r, k, c.feuilles[x.f]);
-        const m = x.matrice.zone;
-        if (!z || z.r2 !== m.r2 || z.c2 !== m.c2) { figer(x); changé = true; }
-      }
-    }
-    if (!changé) break;
   }
 }

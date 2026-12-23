@@ -1,6 +1,6 @@
 import { DetailedCellError, HyperFormula, type RawCellContent } from 'hyperformula';
 import { fonctionsConnues, installerFonctions, suivre } from './fonctions';
-import { décalerZone, fonctionsDe, estRéécrite, mettreAuPropre, pourMoteur, références, shiftReferences, transformerRéférences } from './formula';
+import { décalerZone, fonctionsDe, estRéécrite, mettreAuPropre, nomPourMoteur, pourMoteur, références, shiftReferences, transformerRéférences } from './formula';
 import {
   DEFAULT_COL_WIDTH, MAX_COLS, MAX_ROWS, POLICE, TAILLE, address, contient, emptySheet, feuilleVide, lireZone, lireZones, nomLibre, parseAddress, seCroisent, uneSeule, écrireZone,
   type Bord, type Contenu, type Côté, type FeuilleDoc, type Filtre, type Impression, type InfosDeColonne, type InfosDeLigne, type MediaCell, type Nom, type Objet, type Range, type RègleDeFormat, type SheetDoc, type Style, type Validation,
@@ -145,7 +145,8 @@ export class Classeur {
       id: this.prochainId++,
       nom: d.nom,
       cellules: table(d.cellules, (v) => (v === '' ? undefined : v)),
-      formats: table(d.formats, (v) => rangs[v] || undefined),
+      // Un style vide compte : il efface celui de la ligne ou de la colonne.
+      formats: table(d.formats, (v) => rangs[v] ?? 0),
       figées: table(d.resultats),
       colonnes: style(d.colonnes),
       lignes: style(d.lignes),
@@ -240,11 +241,15 @@ export class Classeur {
         return [f.nom, lignes];
       }),
     );
-    const noms = this.noms.filter((n) => nomValide(n.nom)).map((n) => ({ name: n.nom, expression: n.ref.startsWith('=') ? n.ref : `=${n.ref}` }));
+    const noms = this.noms.filter((n) => nomValide(n.nom)).map((n) => ({ name: nomPourMoteur(n.nom), expression: pourMoteur(n.ref.startsWith('=') ? n.ref : `=${n.ref}`, true) }));
     try {
       this.hf = HyperFormula.buildFromSheets(feuilles, CONFIGURATION, [...LOGIQUES, ...noms]);
     } catch {
-      this.hf = HyperFormula.buildFromSheets(feuilles, CONFIGURATION, LOGIQUES);
+      // Un seul nom refusé ferait perdre tous les autres : ils sont donnés un par un.
+      const essai = HyperFormula.buildFromSheets(Object.fromEntries(this.feuilles.map((f) => [f.nom, []])), CONFIGURATION, LOGIQUES);
+      const bons = noms.filter((n) => { try { essai.addNamedExpression(n.name, n.expression); return true; } catch { return false; } });
+      essai.destroy();
+      this.hf = HyperFormula.buildFromSheets(feuilles, CONFIGURATION, [...LOGIQUES, ...bons]);
     }
     const moteur = this.hf;
     const parId = (id: number) => { const nom = moteur.getSheetName(id); return this.feuilles.find((f) => f.nom === nom); };
@@ -1006,7 +1011,7 @@ export class Classeur {
 
 const net = <V extends object>(o: V): V => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== false)) as V;
 export const nouvelId = (): string => Math.random().toString(36).slice(2, 10);
-export const nomValide = (nom: string): boolean => /^[A-Za-zÀ-ÿ_][A-Za-z0-9À-ÿ._]*$/.test(nom) && !parseAddress(nom) && !/^(r|c|l|vrai|faux|true|false)$/i.test(nom) && !/^[A-Za-z]+\d+$/.test(nom) && nom.length < 200;
+export const nomValide = (nom: string): boolean => /^[A-Za-zÀ-ÿ_][A-Za-z0-9À-ÿ._]*$/.test(nom) && !parseAddress(nom) && !/^(r|c|l|vrai|faux|true|false)$/i.test(nom) && !/^r\d+c\d+$/i.test(nom) && nom.length < 200;
 
 const EXPLICATIONS: Record<string, string> = {
   '#DIV/0!': 'Une division par zéro, ou par une cellule vide.',

@@ -4,8 +4,8 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { exportDocx } from '../../src/formats/docx-export';
 import { toHtmlDocument, toMarkdown, toPlainText } from '../../src/formats/export-text';
-import { SheetEngine } from '../../src/formats/sheet/engine';
-import { MAX_MEDIA } from '../../src/formats/sheet/model';
+import { Classeur } from '../../src/formats/sheet/classeur';
+import { MAX_COLS, MAX_MEDIA } from '../../src/formats/sheet/model';
 import { packSheet, unpackSheet } from '../../src/formats/sheet/tts';
 import { Historique, cloner, type SlidesDoc } from '../../src/formats/slides/model';
 import { exportPptx } from '../../src/formats/slides/pptx';
@@ -145,49 +145,50 @@ describe('sons et vidéos dans les présentations', () => {
 });
 
 describe('sons et vidéos dans le tableur', () => {
+  const média = (c: Classeur, r: number, k: number) => c.f.media.get(r * MAX_COLS + k);
   const classeur = () => {
-    const moteur = new SheetEngine();
-    moteur.setRaw(0, 0, 'Piste 1');
-    moteur.setMedia(1, 2, { kind: 'audio', title: 'Piste', src: MP3 });
-    moteur.setMedia(4, 0, { kind: 'video', title: 'Clip', src: MP4 });
+    const moteur = new Classeur();
+    moteur.saisir(0, 0, 'Piste 1');
+    moteur.rattacherMédia(1, 2, { kind: 'audio', title: 'Piste', src: MP3 });
+    moteur.rattacherMédia(4, 0, { kind: 'video', title: 'Clip', src: MP4 });
     return moteur;
   };
 
   it('sont rattachés à leur cellule et rangés dans media/ du fichier .tts', () => {
-    const fichiers = unzipSync(packSheet(classeur().toDoc()));
-    expect(Object.keys(fichiers).filter((n) => n.startsWith('media/')).sort()).toEqual(['media/audio-1.mp3', 'media/video-2.mp4']);
+    const fichiers = unzipSync(packSheet(classeur().versDoc()));
+    expect(Object.keys(fichiers).filter((n) => n.startsWith('media/')).sort()).toEqual(['media/1.mp3', 'media/2.mp4']);
     expect(strFromU8(fichiers['sheet.json'])).not.toContain('data:');
-    expect(unpackSheet(packSheet(classeur().toDoc())).media).toEqual({ C2: { kind: 'audio', title: 'Piste', src: MP3 }, A5: { kind: 'video', title: 'Clip', src: MP4 } });
+    expect(unpackSheet(packSheet(classeur().versDoc())).feuilles[0].media).toEqual({ C2: { kind: 'audio', title: 'Piste', src: MP3 }, A5: { kind: 'video', title: 'Clip', src: MP4 } });
   });
 
   it("un classeur sans son ni vidéo garde exactement sa forme d'avant", () => {
-    const seul = new SheetEngine();
-    seul.setRaw(0, 0, '1');
-    expect('media' in seul.toDoc()).toBe(false);
+    const seul = new Classeur();
+    seul.saisir(0, 0, '1');
+    expect('media' in seul.versDoc().feuilles[0]).toBe(false);
   });
 
   it('suivent leur cellule quand on insère ou supprime des lignes et des colonnes', () => {
     const moteur = classeur();
-    moteur.insertRow(0);
-    expect(moteur.media(2, 2)?.title).toBe('Piste');
-    moteur.insertCol(0);
-    expect(moteur.media(2, 3)?.title).toBe('Piste');
-    moteur.deleteRow(2);
-    expect(moteur.media(2, 3)).toBeUndefined();
-    expect(moteur.media(4, 1)?.title).toBe('Clip');
+    moteur.décaler('ligne', 0, 1);
+    expect(média(moteur, 2, 2)?.title).toBe('Piste');
+    moteur.décaler('colonne', 0, 1);
+    expect(média(moteur, 2, 3)?.title).toBe('Piste');
+    moteur.décaler('ligne', 2, -1);
+    expect(média(moteur, 2, 3)).toBeUndefined();
+    expect(média(moteur, 4, 1)?.title).toBe('Clip');
   });
 
   it('annuler et rétablir remettent le son ou la vidéo', () => {
-    const moteur = new SheetEngine();
-    moteur.setMedia(0, 0, { kind: 'audio', title: 'Piste', src: GROS });
-    moteur.commit();
-    moteur.setMedia(0, 0, null);
-    moteur.commit();
-    expect(moteur.media(0, 0)).toBeUndefined();
-    expect(moteur.undo()).toBe(true);
-    expect(moteur.media(0, 0)?.src).toBe(GROS);
-    expect(moteur.redo()).toBe(true);
-    expect(moteur.media(0, 0)).toBeUndefined();
+    const moteur = new Classeur();
+    moteur.rattacherMédia(0, 0, { kind: 'audio', title: 'Piste', src: GROS });
+    moteur.valider();
+    moteur.rattacherMédia(0, 0, null);
+    moteur.valider();
+    expect(média(moteur, 0, 0)).toBeUndefined();
+    expect(moteur.annuler()).toBe(true);
+    expect(média(moteur, 0, 0)?.src).toBe(GROS);
+    expect(moteur.rétablir()).toBe(true);
+    expect(média(moteur, 0, 0)).toBeUndefined();
   });
 
   it('un fichier abîmé est nettoyé : fichier absent, adresse extérieure, trop de médias', () => {
@@ -198,7 +199,7 @@ describe('sons et vidéos dans le tableur', () => {
         'manifest.json': strToU8(JSON.stringify({ format: 'text-to-one-sheet', version: 1 })),
         'sheet.json': strToU8(JSON.stringify({ rows: 10, cols: 5, cells: {}, styles: {}, colWidths: {}, media })),
       });
-    expect(unpackSheet(archive({ A1: { kind: 'audio', title: 'x', src: src('media/absent.mp3') }, B1: { kind: 'audio', title: 'x', src: src('https://exemple.fr/a.mp3') } })).media).toBeUndefined();
-    expect(Object.keys(unpackSheet(archive(trop)).media ?? {})).toHaveLength(MAX_MEDIA);
+    expect(unpackSheet(archive({ A1: { kind: 'audio', title: 'x', src: src('media/absent.mp3') }, B1: { kind: 'audio', title: 'x', src: src('https://exemple.fr/a.mp3') } })).feuilles[0].media).toBeUndefined();
+    expect(Object.keys(unpackSheet(archive(trop)).feuilles[0].media ?? {})).toHaveLength(MAX_MEDIA);
   });
 });

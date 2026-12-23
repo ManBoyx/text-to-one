@@ -2,7 +2,7 @@ import { ArraySize, CellError, EmptyValue, ErrorType, FunctionArgumentType as T,
 import enGB from 'hyperformula/i18n/languages/enGB';
 import frFR from 'hyperformula/i18n/languages/frFR';
 import { MAX_COLS, MAX_ROWS, lireRéférence, type Nom, type Range } from './model';
-import { codeDepuisFrançais, dateDeNuméro, formater } from './nombres';
+import { codeDepuisFrançais, dateDeNuméro, enDateFrançaise, estFormatDeDate, formater, interpréter } from './nombres';
 
 // Les fonctions qu'Excel connaît et que le moteur de calcul n'a pas, et les noms français de toutes les fonctions.
 
@@ -64,6 +64,81 @@ const droite = (y: SimpleRangeValue, x: SimpleRangeValue): { pente: number; orig
   if (!sxx) return null;
   const pente = p.reduce((s, [a, b]) => s + (a - mx) * (b - my), 0) / sxx;
   return { pente, origine: my - pente * mx };
+};
+/** Les moindres carrés à une ou plusieurs variables (DROITEREG, TENDANCE, LOGREG, CROISSANCE). */
+interface Régression { pentes: () => Valeur[]; stats: () => Valeur[][]; prévoir: (nouveaux: Résultat | undefined) => Valeur[][] }
+class Refus extends Error { constructor(readonly erreur: CellError) { super(); } }
+const chiffres = (z: Résultat | undefined): number[][] | null => {
+  if (z === undefined || typeof z === 'symbol') return null;
+  const l = z instanceof SimpleRangeValue ? rangée(z).map((r) => r.map(nu)) : [[nu(z)]];
+  if (l.some((r) => r.some((v) => typeof v !== 'number'))) throw new Refus(err(ErrorType.VALUE));
+  return l as number[][];
+};
+const retourner = (l: number[][]): number[][] => l[0].map((_, i) => l.map((r) => r[i]));
+function régression(y: SimpleRangeValue, x: Résultat | undefined, b: Résultat | undefined, exponentielle: boolean, rendre: (r: Régression) => Valeur[][]): Résultat {
+  try {
+    const grille = chiffres(y)!;
+    const enLigne = grille.length === 1 && grille[0].length > 1;
+    let ys = grille.flat();
+    const n = ys.length;
+    if (exponentielle) { if (ys.some((v) => v <= 0)) return err(ErrorType.NUM); ys = ys.map(Math.log); }
+    const connus = chiffres(x);
+    const variables = (l: number[][], k: number): number[][] => (k === 1 ? l.flat().map((v) => [v]) : enLigne ? retourner(l) : l);
+    let xs = ys.map((_, i) => [i + 1]);
+    if (connus) {
+      const même = connus.length === grille.length && connus[0].length === grille[0].length;
+      if (!même && (enLigne ? connus[0].length !== n : grille[0].length !== 1 || connus.length !== n)) return err(ErrorType.REF);
+      xs = même ? connus.flat().map((v) => [v]) : enLigne ? retourner(connus) : connus;
+    }
+    const k = xs[0].length;
+    const constante = b === undefined || typeof b === 'symbol' || !(nu(b as Valeur) === false || nu(b as Valeur) === 0);
+    const mx = xs[0].map((_, j) => (constante ? moyenne(xs.map((r) => r[j])) : 0));
+    const my = constante ? moyenne(ys) : 0;
+    // Gauss-Jordan sur X'X | X'y | I
+    const a = mx.map((_, i) => [...mx.map((_m, j) => xs.reduce((s, r) => s + (r[i] - mx[i]) * (r[j] - mx[j]), 0)), xs.reduce((s, r, t) => s + (r[i] - mx[i]) * (ys[t] - my), 0), ...mx.map((_m, j) => Number(i === j))]);
+    const échelle = a.map((l, i) => l[i]);
+    let inconnues = 0;
+    for (let i = 0; i < k; i++) {
+      if (Math.abs(a[i][i]) <= 1e-11 * (échelle[i] || 1)) { a[i] = a[i].map(() => 0); for (const l of a) l[i] = 0; continue; } // variable inutile : pente nulle, comme Excel
+      inconnues++;
+      const p = a[i][i];
+      a[i] = a[i].map((v) => v / p);
+      for (let j = 0; j < k; j++) if (j !== i) { const f = a[j][i]; a[j] = a[j].map((v, t) => v - f * a[i][t]); }
+    }
+    const m = a.map((l) => l[k]);
+    const origine = my - m.reduce((s, v, j) => s + v * mx[j], 0);
+    const estimer = (r: number[]): number => origine + m.reduce((s, v, j) => s + v * r[j], 0);
+    return tableau(rendre({
+      pentes: () => [...m].reverse().concat(origine),
+      stats: () => {
+        const reste = xs.reduce((s, r, i) => s + (ys[i] - estimer(r)) ** 2, 0);
+        const total = ys.reduce((s, v) => s + (v - my) ** 2, 0);
+        const libres = n - inconnues - Number(constante);
+        const s2 = libres > 0 ? reste / libres : 0;
+        const na = () => err(ErrorType.NA);
+        const erreurs = m.map((_, i) => Math.sqrt(Math.max(0, s2 * a[i][k + 1 + i])));
+        const erreurOrigine = constante ? Math.sqrt(s2 * (1 / n + mx.reduce((s, u, i) => s + mx.reduce((t, v, j) => t + u * v * a[i][k + 1 + j], 0), 0))) : na();
+        const compléter = (l: Valeur[]): Valeur[] => Array.from({ length: k + 1 }, (_, i) => l[i] ?? na());
+        return [[...m].reverse().concat(origine), [...erreurs.reverse(), erreurOrigine], compléter([total ? 1 - reste / total : 1, Math.sqrt(s2)]), compléter([libres > 0 && reste > 0 && inconnues ? (total - reste) / inconnues / s2 : err(ErrorType.NUM), libres]), compléter([total - reste, reste])];
+      },
+      prévoir: (nouveaux) => {
+        const l = chiffres(nouveaux) ?? connus ?? (enLigne ? retourner(xs) : xs);
+        if (k === 1) return l.map((r) => r.map((v) => estimer([v])));
+        if ((enLigne ? l.length : l[0].length) !== k) throw new Refus(err(ErrorType.REF));
+        const sortie = variables(l, k).map((r) => estimer(r));
+        return enLigne ? [sortie] : sortie.map((v) => [v]);
+      },
+    }));
+  } catch (e) {
+    if (e instanceof Refus) return e.erreur;
+    throw e;
+  }
+}
+/** Le nombre de variables d'une régression, d'après la forme de ses zones. */
+const variablesDe = (aide: Interne, ast: Interne, état: Interne): number => {
+  if (!ast.args[1] || ast.args[1].type === 'EMPTY') return 1;
+  const [y, x] = [tailleDe(aide, ast.args[0], état), tailleDe(aide, ast.args[1], état)];
+  return x.width === y.width && x.height === y.height ? 1 : y.height === 1 && y.width > 1 ? x.height : x.width;
 };
 const rang = (v: number, z: SimpleRangeValue, ordreCroissant: number, milieu: boolean): Résultat => {
   const e = erreurDans(z);
@@ -217,6 +292,18 @@ const AJOUTS: Record<string, Définition> = {
     },
     taille: (aide, ast, état) => new ArraySize(1, tailleDe(aide, ast.args[1], état).height + 1),
   },
+  LINEST: {
+    fr: 'DROITEREG', p: [Z, libre(X), libre(X), libre(X)],
+    calc: (_a, y, x, b, s) => régression(y, x, b, false, (r) => (nu(s) === true || nu(s) === 1 ? r.stats() : [r.pentes()])),
+    taille: (aide, ast, état) => new ArraySize(variablesDe(aide, ast, état) + 1, ['VRAI', 'TRUE', 1].includes(ast.args[3]?.procedureName ?? ast.args[3]?.expressionName ?? ast.args[3]?.value) ? 5 : 1),
+  },
+  LOGEST: {
+    fr: 'LOGREG', p: [Z, libre(X), libre(X), libre(X)],
+    calc: (_a, y, x, b, s) => régression(y, x, b, true, (r) => { const l = nu(s) === true || nu(s) === 1 ? r.stats() : [r.pentes()]; return [l[0].map((v) => (typeof v === 'number' ? Math.exp(v) : v)), ...l.slice(1)]; }),
+    taille: (aide, ast, état) => new ArraySize(variablesDe(aide, ast, état) + 1, ['VRAI', 'TRUE', 1].includes(ast.args[3]?.procedureName ?? ast.args[3]?.expressionName ?? ast.args[3]?.value) ? 5 : 1),
+  },
+  TREND: { fr: 'TENDANCE', p: [Z, libre(X), libre(X), libre(X)], calc: (_a, y, x, n, b) => régression(y, x, b, false, (r) => r.prévoir(n)), taille: (aide, ast, état) => { const t = tailleDe(aide, ast.args[2] && ast.args[2].type !== 'EMPTY' ? ast.args[2] : ast.args[0], état); const v = variablesDe(aide, ast, état); return v === 1 ? new ArraySize(t.width, t.height) : tailleDe(aide, ast.args[0], état).height > 1 ? new ArraySize(1, t.height) : new ArraySize(t.width, 1); } },
+  GROWTH: { fr: 'CROISSANCE', p: [Z, libre(X), libre(X), libre(X)], calc: (_a, y, x, n, b) => régression(y, x, b, true, (r) => r.prévoir(n).map((l) => l.map((v) => Math.exp(v as number)))), taille: (aide, ast, état) => { const t = tailleDe(aide, ast.args[2] && ast.args[2].type !== 'EMPTY' ? ast.args[2] : ast.args[0], état); return new ArraySize(t.width, t.height); } },
   AVERAGEIFS: {
     fr: 'MOYENNE.SI.ENS',
     p: [Z, Z, V],
@@ -253,6 +340,8 @@ const AJOUTS: Record<string, Définition> = {
   TEXTAFTER: { fr: 'TEXTE.APRES', p: [S, S, défaut(N, 1), défaut(N, 0)], calc: (_a, t: string, s: string, n, casse) => { const i = occurrence(t, s, n, casse); return i < 0 ? err(ErrorType.NA) : t.slice(i + s.length); } },
   FIXED: { fr: 'CTXT', p: [N, défaut(N, 2), défaut({ argumentType: T.BOOLEAN }, false)], calc: (_a, v, d, sans) => formater(Math.round(v * 10 ** d) / 10 ** d, `${sans ? '0' : '#,##0'}${d > 0 ? `.${'0'.repeat(Math.min(20, d))}` : ''}`).texte.replace(/\u202f/g, '\u00a0') },
   DOLLAR: { fr: 'DEVISE', p: [N, défaut(N, 2)], calc: (_a, v, d) => formater(Math.round(v * 10 ** d) / 10 ** d, `#,##0${d > 0 ? `.${'0'.repeat(Math.min(20, d))}` : ''} "€"`).texte.replace(/\u202f/g, '\u00a0') },
+  DATEVALUE: { fr: 'DATEVAL', p: [S], calc: (_a, t: string) => { const { valeur, format } = interpréter(enDateFrançaise(t)); return typeof valeur === 'number' && estFormatDeDate(format) ? Math.floor(valeur) : err(ErrorType.VALUE); } },
+  TIMEVALUE: { fr: 'TEMPSVAL', p: [S], calc: (_a, t: string) => { const { valeur, format } = interpréter(enDateFrançaise(t)); return typeof valeur === 'number' && estFormatDeDate(format) ? valeur - Math.floor(valeur) : err(ErrorType.VALUE); } },
   NUMBERVALUE: {
     fr: 'VALEURNOMBRE',
     p: [S, défaut(S, ','), défaut(S, ' ')],
@@ -412,8 +501,10 @@ function lireZoneDuMoteur(aide: Interne, état: Interne, feuille: number, z: Ran
   const [r2, c2] = [Math.min(z.r2, Math.max(z.r1, g.getSheetHeight(feuille) - 1)), Math.min(z.c2, Math.max(z.c1, g.getSheetWidth(feuille) - 1))];
   if ((r2 - z.r1 + 1) * (c2 - z.c1 + 1) > 2_000_000) return err(ErrorType.NUM);
   const données: Valeur[][] = [];
-  for (let r = z.r1; r <= r2; r++) { const l: Valeur[] = []; for (let c = z.c1; c <= c2; c++) l.push(g.getScalarValue({ sheet: feuille, row: r, col: c })); données.push(l); }
   const suivi = suivis.get(g);
+  // Une cellule pas encore calculée compte pour vide ; un deuxième passage la reprendra.
+  const lire = (r: number, c: number): Valeur => { try { return g.getScalarValue({ sheet: feuille, row: r, col: c }); } catch { if (suivi) suivi.changé = true; return EmptyValue; } };
+  for (let r = z.r1; r <= r2; r++) { const l: Valeur[] = []; for (let c = z.c1; c <= c2; c++) l.push(lire(r, c)); données.push(l); }
   if (suivi) {
     suivi.utilisé = true;
     const { sheet, row, col } = état.formulaAddress;
@@ -448,9 +539,27 @@ Object.assign(AJOUTS, {
       const g = aide.dependencyGraph;
       const nom = suivis.get(g)?.noms().find((n) => n.nom.toLowerCase() === texteRéférence.trim().toLowerCase());
       const ref = lireAdresse(nom ? nom.ref.replace(/^=/, '') : texteRéférence, row, col, nom ? true : styleA1);
-      const feuille = ref && (ref.feuille === null ? sheet : g.getSheetId(ref.feuille));
-      return ref && feuille !== undefined ? lireZoneDuMoteur(aide, état, feuille as number, ref.zone) : err(ErrorType.REF);
+      if (!ref) return err(ErrorType.REF);
+      let feuille = sheet;
+      try { if (ref.feuille !== null) feuille = g.getSheetId(ref.feuille) as number; } catch { return err(ErrorType.REF); }
+      return lireZoneDuMoteur(aide, état, feuille, ref.zone);
     }),
+  },
+  // Le moteur cherche un texte exact ; Excel accepte aussi « *an* » et « Poi?e ».
+  MATCH: {
+    fr: 'EQUIV', p: [V, Z, défaut(N, 1)],
+    brut: (aide, ast, état) => {
+      const clé = ast.args[0] ? nu(aide.evaluateAst(ast.args[0], état)) : null;
+      if (typeof clé === 'string' && /[*?~]/.test(clé) && ENTIER(aide, ast.args[2], état, 1) === 0)
+        return aide.runFunction(ast.args, état, aide.metadata('MATCH'), (v: Valeur, z: SimpleRangeValue) => { const i = chercher(z.valuesFromTopLeftCorner() as Valeur[], v, 2, 1); return i < 0 ? err(ErrorType.NA) : i + 1; });
+      return (new (RechercheDuMoteur as Interne)(aide.interpreter) as Interne).match(ast, état);
+    },
+  },
+  // « =A1:A3 » tout seul : la zone s'étale, comme dans Excel 365.
+  'TTO.RANGE': {
+    fr: 'TTO.ZONE', p: [Z],
+    calc: (_a, z: SimpleRangeValue) => tableau((z.data as Valeur[][]).map((l) => l.map((v) => (typeof v === 'symbol' ? 0 : v)))),
+    taille: (aide, ast, état) => { const t = tailleDe(aide, ast.args[0], état); return new ArraySize(t.width, t.height); },
   },
   'TTO.OFFSET': {
     fr: 'TTO.DECALER', p: [X, N, N, libre(N), libre(N)], volatile: true,
@@ -520,11 +629,13 @@ for (const [id, nom] of Object.entries({ ...frFR.functions, ...NOMS_CORRIGÉS, .
 versFrançais.set('LET', 'LET');
 versAnglais.set('LET', 'LET');
 
+let RechercheDuMoteur: FunctionPluginDefinition | undefined;
 let prêt = false;
 /** Installe les fonctions ajoutées et la langue française ; ne fait rien la deuxième fois. */
 export function installerFonctions(): void {
   if (prêt) return;
   prêt = true;
+  RechercheDuMoteur = HyperFormula.getFunctionPlugin('MATCH');
   class Compléments extends FunctionPlugin {}
   const déclarées: Record<string, FunctionMetadata> = {};
   const méthodes = Compléments.prototype as unknown as Record<string, unknown>;
@@ -535,7 +646,13 @@ export function installerFonctions(): void {
       return d.brut ? d.brut(this, ast, état) : this.runFunction(ast.args, état, this.metadata(id), (...a: Interne[]) => d.calc!(this, ...a));
     };
     if (d.taille) méthodes[`taille${i}`] = function (this: Interne, ast: Interne, état: Interne) {
-      return ast.args.length < 1 ? ArraySize.error() : d.taille!(this, ast, état);
+      // Il manque un paramètre : pas de taille à prévoir, le calcul dira l'erreur.
+      if (ast.args.length < Math.max(1, d.p.filter((p) => !p.optionalArg && p.defaultValue === undefined).length)) return ArraySize.error();
+      try {
+        return d.taille!(this, ast, état);
+      } catch {
+        return ArraySize.error();
+      }
     };
   });
   (Compléments as unknown as { implementedFunctions: unknown }).implementedFunctions = déclarées;
@@ -549,7 +666,15 @@ export function installerFonctions(): void {
   const critères = Object.getPrototypeOf((essai as Interne)._evaluator?.interpreter?.criterionBuilder ?? {});
   if (critères.fromCellValue) {
     const lire = critères.fromCellValue;
-    critères.fromCellValue = function (this: Interne, v: unknown, a: unknown) { return lire.call(this, v === EmptyValue ? 0 : v, a); };
+    critères.fromCellValue = function (this: Interne, v: unknown, a: Interne) {
+      // « >abc » compare des textes, ce que le moteur refuse aussi.
+      const m = typeof v === 'string' ? /^(<=|>=|<|>)([^=<>].*)$/s.exec(v) : null;
+      if (m && a.coerceToMaybeNumber(m[2]) === undefined) {
+        const vrai = (d: number) => (m[1] === '<' ? d < 0 : m[1] === '>' ? d > 0 : m[1] === '<=' ? d <= 0 : d >= 0);
+        return { operator: 'GREATER_THAN', value: `${v}`, lambda: (x: unknown) => typeof x === 'string' && x !== '' && vrai(ordre(x, m[2])) };
+      }
+      return lire.call(this, v === EmptyValue ? 0 : v, a);
+    };
   }
   essai.destroy();
 }
@@ -659,6 +784,10 @@ ORDONNEE.ORIGINE(y_connus;x_connus)|L’ordonnée à l’origine de la droite de
 COEFFICIENT.DETERMINATION(y_connus;x_connus)|La qualité d’une droite de tendance (R²).
 PREVISION.LINEAIRE(x;y_connus;x_connus)|Prolonge une tendance.
 FREQUENCE(données;bornes)|Compte les valeurs par tranches ; le résultat s’étale vers le bas.
+DROITEREG(y_connus;[x_connus];[ordonnée];[détails])|La pente et l’ordonnée à l’origine de la droite de tendance.
+TENDANCE(y_connus;[x_connus];[nouveaux_x];[ordonnée])|Les valeurs prévues par la droite de tendance.
+LOGREG(y_connus;[x_connus];[constante];[détails])|Les coefficients de la courbe exponentielle de tendance.
+CROISSANCE(y_connus;[x_connus];[nouveaux_x];[constante])|Les valeurs prévues par une tendance exponentielle.
 MOYENNE.REDUITE(plage;part)|La moyenne sans les valeurs extrêmes.
 MOYENNE.GEOMETRIQUE(nombre1;[nombre2]…)|La moyenne géométrique.
 LOI.NORMALE.N(x;moyenne;écart_type;cumulé)|La loi normale.

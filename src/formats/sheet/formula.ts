@@ -1,5 +1,5 @@
 import { fonctionsConnues, versAnglais, versFrançais } from './fonctions';
-import { MAX_COLS, MAX_ROWS, citerFeuille, colIndex, colName, type Range } from './model';
+import { MAX_COLS, MAX_ROWS, citerFeuille, colIndex, colName, parseAddress, type Range } from './model';
 
 // L'utilisateur écrit les formules en français (« =SOMME(A1;B1) »), les fichiers les gardent en anglais (« SUM(A1,B1) »).
 
@@ -7,11 +7,11 @@ import { MAX_COLS, MAX_ROWS, citerFeuille, colIndex, colName, type Range } from 
 function morceaux(formule: string): { code: boolean; valeur: string }[] {
   return [...formule.matchAll(/("(?:[^"]|"")*"?)|('(?:[^']|'')*'(?=!))|((?:[^"']|'(?!(?:[^']|'')*'!))+)/g)].map((m) => ({ code: m[3] !== undefined, valeur: m[0] }));
 }
-const surLeCode = (formule: string, f: (code: string) => string): string => morceaux(formule).map((m) => (m.code ? f(m.valeur) : m.valeur)).join('');
+export const surLeCode = (formule: string, f: (code: string) => string): string => morceaux(formule).map((m) => (m.code ? f(m.valeur) : m.valeur)).join('');
 
-const NOM_DE_FONCTION = /([A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ0-9_.]*)(?=\()/g;
+export const NOM_DE_FONCTION = /([A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ0-9_.]*)(?=\()/g;
 const ERREURS: [string, string][] = [['#NOM?', '#NAME?'], ['#VALEUR!', '#VALUE!'], ['#NOMBRE!', '#NUM!'], ['#NUL!', '#NULL!'], ['#EPARS!', '#SPILL!']];
-const RÉCENTES = new Set(
+export const RÉCENTES = new Set(
   ('ACOT ACOTH AGGREGATE ARABIC BASE BETA.DIST BETA.INV BINOM.DIST BINOM.INV BITAND BITLSHIFT BITOR BITRSHIFT BITXOR CEILING.MATH CEILING.PRECISE CHISQ.DIST CHISQ.DIST.RT CHISQ.INV CHISQ.INV.RT CHISQ.TEST COMBINA CONCAT CONFIDENCE.NORM CONFIDENCE.T COT COTH ' +
     'COVARIANCE.P COVARIANCE.S CSC CSCH DAYS DECIMAL EXPON.DIST F.DIST F.DIST.RT F.INV F.INV.RT F.TEST FLOOR.MATH FLOOR.PRECISE FORECAST.LINEAR FORMULATEXT GAMMA GAMMA.DIST GAMMA.INV GAMMALN.PRECISE GAUSS HYPGEOM.DIST IFNA IFS ISFORMULA ISOWEEKNUM ' +
     'LOGNORM.DIST LOGNORM.INV MAXIFS MINIFS MODE.SNGL NEGBINOM.DIST NORM.DIST NORM.INV NORM.S.DIST NORM.S.INV NUMBERVALUE PDURATION PERCENTILE.EXC PERCENTILE.INC PERCENTRANK.INC PHI POISSON.DIST QUARTILE.EXC QUARTILE.INC RANK.AVG RANK.EQ RRI SEC SECH SHEET SHEETS ' +
@@ -123,10 +123,31 @@ function nommerLet(formule: string, renommer: (nom: string) => string): string {
   return formule.slice(0, m.index + m[0].length) + corps + formule.slice(lu.fin);
 }
 
-/** La formule telle que le moteur sait la calculer. */
-export function pourMoteur(formule: string): string {
+/** Le moteur refuse les noms qui finissent par un chiffre (« taux1 ») : il les connaît sous un autre nom. */
+export const nomPourMoteur = (nom: string): string => (/^[A-Za-z]+\d+$/.test(nom) ? `_tto_${nom}` : nom);
+const NOM_À_CHIFFRE = /(?<![\wÀ-ÿ.$!':])[A-Za-z]{3,}\d+(?![\wÀ-ÿ.(!:'])/g;
+/** Le moteur ne connaît pas les guillemets doublés dans un texte, ni une barre oblique inverse à la fin. */
+const texteDuMoteur = (t: string): string => {
+  if (!t.includes('""') && !t.endsWith('\\"')) return t;
+  const corps = t.slice(1, t.length > 1 && t.endsWith('"') ? -1 : undefined);
+  return `(${corps.split(/(""|\\)/).map((m) => (m === '""' ? 'CAR(34)' : m === '\\' ? 'CAR(92)' : `"${m}"`)).filter((m, i, l) => m !== '""' || l.length === 1).join('&')})`;
+};
+
+/** La formule telle que le moteur sait la calculer (`nommée` : la formule cachée derrière un nom). */
+export function pourMoteur(formule: string, nommée = false): string {
   const f = AVEC_LET.test(formule) ? développerLet(formule) : formule;
-  return surLeCode(f, (c) => c.replace(AVEC_DÉCALER, 'TTO.DECALER('));
+  const seule = nommée ? undefined : /^=\s*\(*([^()]*:[^()]*?)\)*\s*$/.exec(f)?.[1];
+  if (seule && seule.length < 200) {
+    const [x, y] = références(`=${seule}`);
+    if (x && !y && x.forme !== 'cellule' && x.début === 1 && x.fin === seule.length + 1) return `=TTO.ZONE(${seule})`;
+  }
+  // Dans une matrice écrite à la main ({VRAI;FAUX}), le moteur ne reconnaît que VRAI().
+  const matrice = f.includes('{');
+  return morceaux(f).map((m) => {
+    if (!m.code) return m.valeur.startsWith('"') ? texteDuMoteur(m.valeur) : m.valeur;
+    const code = m.valeur.replace(AVEC_DÉCALER, 'TTO.DECALER(').replace(NOM_À_CHIFFRE, (n) => (parseAddress(n) ? n : `_tto_${n}`));
+    return matrice ? code.replace(/(?<![\wÀ-ÿ.])(VRAI|FAUX)(?![\wÀ-ÿ.(])/gi, '$1()') : code;
+  }).join('');
 }
 
 const SUR_UNE_VALEUR = new Set('SI SIERREUR SI.NON.DISP ABS ARRONDI ARRONDI.SUP ARRONDI.INF ENT RACINE GAUCHE DROITE STXT NBCAR MAJUSCULE MINUSCULE NOMPROPRE SUPPRESPACE TEXTE CNUM ANNEE MOIS JOUR HEURE MINUTE SECONDE JOURSEM SUBSTITUE REMPLACER CHERCHE TROUVE EXACT ESTVIDE ESTNUM ESTTEXTE ESTERREUR ESTNA NON MOD PUISSANCE EXP LN LOG LOG10 REPT CONCATENER TEXTE.AVANT TEXTE.APRES DATE FIN.MOIS MOIS.DECALER PLAFOND PLANCHER'.split(' '));

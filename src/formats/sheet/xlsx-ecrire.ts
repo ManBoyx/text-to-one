@@ -172,7 +172,7 @@ function écrireImpression(p: Impression): string {
   return (
     (p.quadrillage || p.entetes || p.centrer ? balise('printOptions', { horizontalCentered: p.centrer, headings: p.entetes, gridLines: p.quadrillage }) : '') +
     balise('pageMargins', { left: m(p.marges.gauche), right: m(p.marges.droite), top: m(p.marges.haut), bottom: m(p.marges.bas), header: 0.3, footer: 0.3 }) +
-    balise('pageSetup', { paperSize: PAPIERS[p.papier] ?? 9, scale: p.ajuster || p.echelle === 100 ? undefined : p.echelle, fitToWidth: p.ajuster ? 1 : undefined, fitToHeight: p.ajuster === 'largeur' ? 0 : p.ajuster ? 1 : undefined, orientation: p.paysage ? 'landscape' : 'portrait' }) +
+    balise('pageSetup', { paperSize: PAPIERS[p.papier] ?? 9, scale: p.echelle === 100 ? undefined : p.echelle, fitToWidth: p.ajuster ? 1 : undefined, fitToHeight: p.ajuster === 'largeur' ? 0 : p.ajuster ? 1 : undefined, orientation: p.paysage ? 'landscape' : 'portrait' }) +
     (entête || pied ? `<headerFooter>${entête ? `<oddHeader>${échapper(entête)}</oddHeader>` : ''}${pied ? `<oddFooter>${échapper(pied)}</oddFooter>` : ''}</headerFooter>` : '')
   );
 }
@@ -218,7 +218,8 @@ export function exportXlsx(doc: SheetDoc, titre = ''): Uint8Array {
     if (typeof v === 'number') return Number.isFinite(v) ? { v: `<v>${v}</v>` } : { t: 'e', v: '<v>#NUM!</v>' };
     if (typeof v === 'boolean') return { t: 'b', v: `<v>${v ? 1 : 0}</v>` };
     if (typeof v === 'object') return { t: 'e', v: `<v>${ERREURS[v.error] ?? '#VALUE!'}</v>` };
-    return { t: 'str', v: `<v>${texteXml(v)}</v>` };
+    // Un résultat d'erreur gardé d'Excel est rangé en texte.
+    return ERREURS[v] ? { t: 'e', v: `<v>${ERREURS[v]}</v>` } : { t: 'str', v: `<v>${texteXml(v)}</v>` };
   };
 
   function écrireCellules(f: Feuille): string {

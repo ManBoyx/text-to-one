@@ -35,18 +35,18 @@ export const FORMATS_COURANTS: { id: string; nom: string; code: string }[] = [
 
 // ---------- Lecture d'un code ----------
 
-type Jeton =
+export type JetonDeFormat =
   | { t: 'mot'; v: string }
   | { t: 'chiffre'; v: '0' | '#' | '?' }
   | { t: 'virgule' | 'point' | 'pourcent' | 'exposant' | 'texte' | 'standard' | 'ampm' | 'barre' }
   | { t: 'date'; v: string }
   | { t: 'duree'; v: string };
-interface Section { jetons: Jeton[]; couleur?: string; condition?: { op: string; v: number }; date: boolean }
+export interface SectionDeFormat { jetons: JetonDeFormat[]; couleur?: string; condition?: { op: string; v: number }; date: boolean }
 
 const COULEURS: Record<string, string> = { black: '#000000', noir: '#000000', blue: '#0000ff', bleu: '#0000ff', cyan: '#00a5a5', green: '#008000', vert: '#008000', magenta: '#c000c0', red: '#ff0000', rouge: '#ff0000', white: '#ffffff', blanc: '#ffffff', yellow: '#b59b00', jaune: '#b59b00' };
 
-function lireSection(code: string): Section {
-  const s: Section = { jetons: [], date: false };
+function lireSection(code: string): SectionDeFormat {
+  const s: SectionDeFormat = { jetons: [], date: false };
   const mot = (v: string) => {
     const d = s.jetons[s.jetons.length - 1];
     if (d?.t === 'mot') d.v += v;
@@ -94,7 +94,7 @@ function lireSection(code: string): Section {
     i++;
   }
   // « m » juste après des heures ou juste avant des secondes : des minutes.
-  const temps = s.jetons.filter((j): j is Extract<Jeton, { t: 'date' | 'duree' }> => j.t === 'date' || j.t === 'duree');
+  const temps = s.jetons.filter((j): j is Extract<JetonDeFormat, { t: 'date' | 'duree' }> => j.t === 'date' || j.t === 'duree');
   temps.forEach((j, i) => {
     if (j.t !== 'date' || !/^m{1,2}$/.test(j.v)) return;
     if (/^h/.test(temps[i - 1]?.v ?? '') || /^s/.test(temps[i + 1]?.v ?? '')) j.v = j.v.replace(/m/g, 'n');
@@ -102,8 +102,8 @@ function lireSection(code: string): Section {
   return s;
 }
 
-const codes = new Map<string, Section[]>();
-function sectionsDe(code: string): Section[] {
+const codes = new Map<string, SectionDeFormat[]>();
+export function sectionsDe(code: string): SectionDeFormat[] {
   let s = codes.get(code);
   if (!s) {
     const morceaux: string[] = [''];
@@ -149,7 +149,7 @@ export function formater(v: number | string | boolean | null, code = 'General'):
   }
   if (code === 'General' || code === '@' || !Number.isFinite(v)) return { texte: général(v) };
   const s = sectionsDe(code);
-  let section: Section;
+  let section: SectionDeFormat;
   let valeur = v;
   if (s.some((x) => x.condition)) {
     const trouvée = s.find((x) => (x.condition ? comparer(v, x.condition.op, x.condition.v) : true));
@@ -163,7 +163,7 @@ export function formater(v: number | string | boolean | null, code = 'General'):
   return { texte: écrireNombre(valeur, section), ...(section.couleur ? { couleur: section.couleur } : {}) };
 }
 
-function écrireNombre(v: number, s: Section): string {
+function écrireNombre(v: number, s: SectionDeFormat): string {
   const { jetons } = s;
   if (jetons.some((j) => j.t === 'standard')) return jetons.map((j) => (j.t === 'mot' ? j.v : j.t === 'standard' ? général(v) : j.t === 'pourcent' ? '%' : '')).join('');
   if (!jetons.some((j) => j.t === 'chiffre')) return jetons.map((j) => (j.t === 'mot' ? j.v : j.t === 'texte' ? général(v) : j.t === 'pourcent' ? '%' : j.t === 'barre' ? '/' : j.t === 'point' ? ',' : '')).join('');
@@ -252,7 +252,7 @@ function arrondir(v: number, décimales: number): string {
   return n ? `${haut.slice(0, -n)}.${haut.slice(-n)}` : haut;
 }
 
-function écrireFraction(v: number, jetons: Jeton[]): string | null {
+function écrireFraction(v: number, jetons: JetonDeFormat[]): string | null {
   const barre = jetons.findIndex((j) => j.t === 'barre');
   let début = barre;
   while (début > 0 && jetons[début - 1].t === 'chiffre') début--;
@@ -281,7 +281,7 @@ function écrireFraction(v: number, jetons: Jeton[]): string | null {
   return (v < 0 ? '-' : '') + texte;
 }
 
-function écrireDate(v: number, s: Section): string {
+function écrireDate(v: number, s: SectionDeFormat): string {
   if (v < 0 && !s.jetons.some((j) => j.t === 'duree')) return '########';
   // Les fractions de seconde affichées décident de l'arrondi.
   const point = s.jetons.findIndex((j, i) => j.t === 'point' && s.jetons[i + 1]?.t === 'chiffre');
@@ -394,6 +394,14 @@ function lireDate(t: string): { n: number; code: string } | null {
   if (m && rangDuMois(m[1]) >= 0) return composer(Number(m[2]), rangDuMois(m[1]) + 1, 1, 'mmmm yyyy');
   return null;
 }
+
+const MOIS_ANGLAIS: Record<string, string> = { jan: 'janvier', feb: 'février', mar: 'mars', apr: 'avril', may: 'mai', jun: 'juin', jul: 'juillet', aug: 'août', sep: 'septembre', oct: 'octobre', nov: 'novembre', dec: 'décembre' };
+/** « 01-FEB-2020 » → « 01 février 2020 » : les classeurs anglais écrivent ainsi leurs dates dans les formules. */
+export const enDateFrançaise = (t: string): string =>
+  t.trim().replace(/^(\d{1,4})[- ]([a-z]{3,9})\.?(?:[- ,]+(\d{1,4}))?(?=$|\s)/i, (tout, a, m, b) => {
+    const mois = /^(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)$/i.test(m) ? MOIS_ANGLAIS[m.slice(0, 3).toLowerCase()] : m;
+    return a.length === 4 && b ? `${b} ${mois} ${a}` : mois === m && !tout.includes('-') ? tout : `${a} ${mois}${b ? ` ${b}` : ''}`;
+  });
 
 /** Comprend ce que l'utilisateur a tapé, comme Excel : nombre, date, heure, pourcentage, montant, vrai/faux, formule ou texte. */
 export function interpréter(saisie: string): { valeur: number | boolean | string | null; format?: string } {

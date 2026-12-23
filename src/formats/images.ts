@@ -79,3 +79,22 @@ function tailleJpeg(b: Uint8Array): { width: number; height: number } | null {
   }
   return null;
 }
+
+/** Redessine une image en PNG (webp, svg…) ; rend l'originale si le navigateur ne sait pas la lire. */
+export async function enPng(adresse: string, largeur?: number, hauteur?: number): Promise<string> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return adresse;
+  try {
+    const image = new Image();
+    image.src = adresse;
+    await image.decode();
+    const toile = document.createElement('canvas');
+    const [l, h] = [image.naturalWidth || largeur || 300, image.naturalHeight || hauteur || 150];
+    // Un dessin vectoriel est rendu deux fois plus grand, pour rester net.
+    const échelle = adresse.startsWith('data:image/svg') ? 2 : Math.min(1, 4096 / Math.max(l, h));
+    [toile.width, toile.height] = [Math.max(1, Math.round(l * échelle)), Math.max(1, Math.round(h * échelle))];
+    toile.getContext('2d')!.drawImage(image, 0, 0, toile.width, toile.height);
+    return toile.toDataURL('image/png');
+  } catch {
+    return adresse;
+  }
+}
