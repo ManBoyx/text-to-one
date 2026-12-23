@@ -14,7 +14,7 @@ const LIMITE_DE_VALIDATION = 2000;
 const ANGLES = { h: 'top', d: 'right', b: 'bottom', g: 'left' } as const;
 const a = (o: Record<string, string | number | boolean | undefined>): string => Object.entries(o).filter(([, v]) => v !== undefined && v !== false).map(([k, v]) => ` ${k}="${échapper(v)}"`).join('');
 /** Les espaces répétées et les tabulations ont leurs propres balises. */
-const espaces = (t: string): string => échapper(t).replace(/^ | {2,}| $/g, (m) => `<text:s text:c="${m.length}"/>`).replace(/\t/g, '<text:tab/>');
+const espaces = (t: string): string => échapper(t).replace(/ {2,}|^ | $/g, (m) => `<text:s text:c="${m.length}"/>`).replace(/\t/g, '<text:tab/>');
 const paragraphes = (t: string): string => t.split('\n').map((l) => `<text:p>${espaces(l)}</text:p>`).join('');
 
 // ---------- Styles ----------

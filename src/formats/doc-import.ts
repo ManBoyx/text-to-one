@@ -5,6 +5,7 @@ import { attributsDe, bordureDe, marquesDe, reprendreTitreDeSommaire, paragraphe
 import { FormatError } from './errors';
 import { symbole } from './symboles';
 import { bytesToDataUrl } from './images';
+import { PROTÉGÉ } from './ooxml/paquet';
 import { adresseSûre, assemblerListes, enDocument, formeDePuce, fusionnerTextes, imagesIgnorées, type BlocÀPlat } from './listes';
 
 /**
@@ -39,6 +40,7 @@ export default async function importerDoc(octets: Uint8Array): Promise<{ doc: No
     return e?.content ? new Uint8Array(e.content) : null;
   };
   const principal = partie('/WordDocument') ?? partie('WordDocument');
+  if (!principal && partie('EncryptedPackage')) throw new FormatError(PROTÉGÉ);
   if (!principal) throw new FormatError(partie('Workbook') ? "Ce fichier est un classeur Excel : ouvre-le dans Tableur." : partie('PowerPoint Document') ? 'Ce fichier est un diaporama PowerPoint : ouvre-le dans Présentations.' : INVALIDE);
   try {
     return new LectureDoc(principal, (nom) => partie(`/${nom}`) ?? partie(nom)).lire();

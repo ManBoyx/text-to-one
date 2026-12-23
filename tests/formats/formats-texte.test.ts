@@ -40,6 +40,11 @@ describe('Word et OpenDocument gardent tout', () => {
 });
 
 describe('les autres formats gardent le texte et l\'essentiel de la mise en forme', () => {
+  it('garde les espaces, même en début et en fin de paragraphe', async () => {
+    const textes = ['  deux avant', ' un avant', 'fin  ', 'au  milieu   trois', '\t après tabulation'];
+    const doc = { type: 'doc', content: textes.map((t) => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })) };
+    for (const kind of ['docx', 'odt', 'rtf'] as const) expect([kind, ...(await decodeDocument(`x.${kind}`, await encodeDocument(kind, doc, 'x'))).doc.content!.map(texteDe)]).toEqual([kind, ...textes]);
+  });
   it('rtf', async () => {
     const { doc } = await allerRetour('rtf');
     expect(texteDe(doc)).toContain('Le texte passe autour de l’encadré.');

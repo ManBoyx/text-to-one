@@ -339,7 +339,7 @@ class Écriture {
 
 /** Écrit les espaces multiples et les tabulations comme OpenDocument le demande. */
 function espaces(t: string): string {
-  return échapper(t).replace(/\t/g, '<text:tab/>').replace(/^ | {2,}| $/g, (e) => (e.length === 1 ? '<text:s/>' : ` <text:s text:c="${e.length - 1}"/>`)).replace(/^ (?=<text:s)/, '<text:s/>');
+  return échapper(t).replace(/ {2,}|^ | $/g, (e) => (e.length === 1 ? '<text:s/>' : `<text:s text:c="${e.length}"/>`)).replace(/\t/g, '<text:tab/>');
 }
 
 function styleDeListe(nom: string, clé: string): string {

@@ -22,6 +22,21 @@ describe('saisir et calculer', () => {
     expect(formule(c, 'A1')).toBe("='Budget 2026'!A3*2");
     expect(lire(c, 'A1')).toBe(25);
   });
+  it('calcule vite des zones qui vont jusqu’au bas de la feuille', { timeout: 20000 }, () => {
+    const f = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [[`A${i + 2}`, i], [`B${i + 2}`, i * 10], ...(i < 50 ? [[`F${i + 2}`, `=RECHERCHEV(${i};$A$2:$D$1048576;2;1)`]] : [])]).flat()) as FeuilleDoc['cellules'];
+    const c = new Classeur(doc({ ...f, H1: '=SOMME(B2:B1048576)', H2: '=LIGNES(A2:A1048576)', J1: "=NB('Feuille 1'!A2:XFD1048576)*0+7" }));
+    expect(lire(c, 'F50')).toBe(480);
+    expect([lire(c, 'H1'), lire(c, 'H2')]).toEqual([199000, 1048575]);
+    // Une valeur écrite bien plus bas compte aussitôt, et l'annulation la retire.
+    écrire(c, 'B12000', '1000');
+    c.valider();
+    expect(lire(c, 'H1')).toBe(200000);
+    expect(formule(c, 'H1')).toBe('=SOMME(B2:B1048576)');
+    c.annuler();
+    expect(lire(c, 'H1')).toBe(199000);
+    c.rétablir();
+    expect(lire(c, 'H1')).toBe(200000);
+  });
   it('comprend dates, montants, pourcentages et noms de fonctions anglais ou accentués', () => {
     const c = new Classeur();
     écrire(c, 'A1', '08/03/2026');

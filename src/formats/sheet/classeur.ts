@@ -1,6 +1,6 @@
 import { DetailedCellError, HyperFormula, type RawCellContent } from 'hyperformula';
 import { fonctionsConnues, installerFonctions, suivre } from './fonctions';
-import { décalerZone, fonctionsDe, estRéécrite, mettreAuPropre, nomPourMoteur, pourMoteur, références, shiftReferences, transformerRéférences } from './formula';
+import { bornerZones, décalerZone, fonctionsDe, estRéécrite, mettreAuPropre, nomPourMoteur, pourMoteur, références, shiftReferences, transformerRéférences } from './formula';
 import {
   DEFAULT_COL_WIDTH, MAX_COLS, MAX_ROWS, POLICE, TAILLE, address, contient, emptySheet, feuilleVide, lireZone, lireZones, nomLibre, parseAddress, seCroisent, uneSeule, écrireZone,
   type Bord, type Contenu, type Côté, type FeuilleDoc, type Filtre, type Impression, type InfosDeColonne, type InfosDeLigne, type MediaCell, type Nom, type Objet, type Range, type RègleDeFormat, type SheetDoc, type Style, type Validation,
@@ -58,7 +58,6 @@ export const colonneDe = (k: number): number => k % MAX_COLS;
 export const estFormule = (v: Contenu | undefined): v is `=${string}` => typeof v === 'string' && v.length > 1 && v.startsWith('=');
 /** Le texte que contient une cellule (« '=ceci » est du texte qui commence par « = »). */
 const texteNu = (v: string): string => (v.startsWith("'=") ? v.slice(1) : v);
-const versMoteur = (v: Contenu | undefined): RawCellContent => (v === undefined ? null : typeof v !== 'string' ? v : estFormule(v) ? pourMoteur(v) : `'${texteNu(v)}`);
 const opposé: Record<Côté, Côté> = { h: 'b', b: 'h', g: 'd', d: 'g' };
 export type Bordures = 'toutes' | 'exterieur' | 'interieur' | 'horizontales' | 'verticales' | 'haut' | 'bas' | 'gauche' | 'droite' | 'aucune';
 
@@ -97,6 +96,9 @@ export class Classeur {
   private libérée = false;
   private suivi!: ReturnType<typeof suivre>;
   private passe = 0;
+  /** Où s'arrêtent, pour le moteur, les zones démesurées ; toujours au-delà du contenu. */
+  private limite = { r: 0, c: 0 };
+  private débordé = false;
   private étendues = new WeakMap<Feuille, { version: number; r: number; c: number }>();
   private index = new WeakMap<readonly Range[], Map<number, Range[]>>();
 
@@ -228,6 +230,9 @@ export class Classeur {
   /** Donne tout le classeur au moteur de calcul. */
   private reconstruire(): void {
     this.hf?.destroy();
+    this.débordé = false;
+    const { r: bas, c: droite } = this.feuilles.map((f) => this.étendue(f)).reduce((a, b) => ({ r: Math.max(a.r, b.r), c: Math.max(a.c, b.c) }), { r: 0, c: 0 });
+    if (bas >= this.limite.r || droite >= this.limite.c) this.limite = { r: Math.min(MAX_ROWS, Math.ceil(bas * 1.5 + 5000)), c: Math.min(MAX_COLS, Math.ceil(droite * 1.5 + 30)) };
     const vide: RawCellContent[] = [];
     const feuilles = Object.fromEntries(
       this.feuilles.map((f) => {
@@ -236,12 +241,12 @@ export class Classeur {
         for (const [k, v] of f.cellules) {
           const l = ligneDe(k);
           if (lignes[l] === vide) lignes[l] = Array<RawCellContent>(c + 1).fill(null);
-          lignes[l][colonneDe(k)] = versMoteur(f.figées.get(k) ?? v);
+          lignes[l][colonneDe(k)] = this.versMoteur(f.figées.get(k) ?? v);
         }
         return [f.nom, lignes];
       }),
     );
-    const noms = this.noms.filter((n) => nomValide(n.nom)).map((n) => ({ name: nomPourMoteur(n.nom), expression: pourMoteur(n.ref.startsWith('=') ? n.ref : `=${n.ref}`, true) }));
+    const noms = this.noms.filter((n) => nomValide(n.nom)).map((n) => ({ name: nomPourMoteur(n.nom), expression: pourMoteur(bornerZones(n.ref.startsWith('=') ? n.ref : `=${n.ref}`, this.limite), true) }));
     try {
       this.hf = HyperFormula.buildFromSheets(feuilles, CONFIGURATION, [...LOGIQUES, ...noms]);
     } catch {
@@ -265,6 +270,7 @@ export class Classeur {
   }
   /** INDIRECT et DECALER peuvent lire une cellule pas encore recalculée : on repasse jusqu'à ce que plus rien ne bouge. */
   private stabiliser(): void {
+    if (this.débordé && !this.hf.isEvaluationSuspended()) return this.reconstruire();
     for (let i = 1; i < 40 && this.suivi.utilisé && this.suivi.changé && !this.hf.isEvaluationSuspended(); i++) {
       this.suivi.changé = false;
       this.hf.changeNamedExpression(PASSE, `=${(this.passe = (this.passe + 1) % 1000)}`);
@@ -346,6 +352,7 @@ export class Classeur {
       this.hf.batch(() => différences.forEach(([f, k]) => this.donner(f, k)));
       this.libérée = true;
       this.réétaler();
+      if (this.débordé) this.reconstruire();
     } catch {
       this.reconstruire();
     }
@@ -365,8 +372,13 @@ export class Classeur {
     for (const k of Object.keys(champs) as (keyof typeof champs)[]) if (champs[k] === undefined) delete f[k];
     this.version++;
   }
+  private versMoteur(v: Contenu | undefined): RawCellContent {
+    return v === undefined ? null : typeof v !== 'string' ? v : estFormule(v) ? pourMoteur(bornerZones(v, this.limite)) : `'${texteNu(v)}`;
+  }
   private donner(f: Feuille, k: number): void {
-    this.hf.setCellContents({ sheet: this.idMoteur(f), row: ligneDe(k), col: colonneDe(k) }, [[versMoteur(f.figées.get(k) ?? f.cellules.get(k))]]);
+    // Une cellule écrite plus loin que la limite : les zones démesurées doivent être reprises avec elle.
+    if (ligneDe(k) >= this.limite.r || colonneDe(k) >= this.limite.c) this.débordé = true;
+    this.hf.setCellContents({ sheet: this.idMoteur(f), row: ligneDe(k), col: colonneDe(k) }, [[this.versMoteur(f.figées.get(k) ?? f.cellules.get(k))]]);
   }
   /** Regroupe des modifications : les calculs ne se refont qu'à la fin. */
   enBloc(action: () => void): void {
@@ -426,7 +438,7 @@ export class Classeur {
   /** Le résultat d'une formule qui n'est dans aucune cellule (règles, listes, aperçus). */
   évaluer(formule: string, f = this.f): CellValue | CellValue[][] {
     try {
-      const v = this.hf.calculateFormula(pourMoteur(formule.startsWith('=') ? formule : `=${formule}`), this.idMoteur(f));
+      const v = this.hf.calculateFormula(pourMoteur(bornerZones(formule.startsWith('=') ? formule : `=${formule}`, this.limite)), this.idMoteur(f));
       const net = (x: unknown): CellValue => (x instanceof DetailedCellError ? { error: x.value } : ((x ?? null) as CellValue));
       return Array.isArray(v) ? v.map((l) => (Array.isArray(l) ? l.map(net) : [net(l)])) : net(v);
     } catch {

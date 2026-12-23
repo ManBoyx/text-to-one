@@ -150,6 +150,23 @@ export function pourMoteur(formule: string, nommée = false): string {
   }).join('');
 }
 
+/** Au-delà, une zone est ramenée à la partie remplie de la feuille avant d'être calculée. */
+const [HAUTE, LARGE] = [20_000, 2_000];
+/**
+ * « =RECHERCHEV(A1;Feuille!A$2:D$1048576;2) » : le moteur créerait des millions de cellules vides. Les zones démesurées sont coupées à `limite`,
+ * qui dépasse toujours le contenu du classeur, sauf là où les cellules vides comptent (LIGNES, NB.VIDE, comparaison à "").
+ */
+export function bornerZones(formule: string, limite: { r: number; c: number }): string {
+  if (!/\d{5}|:\$?[A-Z]{3}/i.test(formule)) return formule;
+  return transformerRéférences(formule, (x) => {
+    const z = { ...x.zone };
+    if (x.forme !== 'colonnes' && z.r2 >= limite.r && z.r2 - z.r1 > HAUTE) z.r2 = Math.max(z.r1, limite.r - 1);
+    if (x.forme !== 'lignes' && z.c2 >= limite.c && z.c2 - z.c1 > LARGE) z.c2 = Math.max(z.c1, limite.c - 1);
+    if (z.r2 === x.zone.r2 && z.c2 === x.zone.c2) return x;
+    return /^(LIGNES|COLONNES|NB\.VIDE)$/.test(autourDe(formule, x.début)) || /^\)*\s*[=;]\s*""/.test(formule.slice(x.fin)) ? x : { ...x, zone: z };
+  });
+}
+
 const SUR_UNE_VALEUR = new Set('SI SIERREUR SI.NON.DISP ABS ARRONDI ARRONDI.SUP ARRONDI.INF ENT RACINE GAUCHE DROITE STXT NBCAR MAJUSCULE MINUSCULE NOMPROPRE SUPPRESPACE TEXTE CNUM ANNEE MOIS JOUR HEURE MINUTE SECONDE JOURSEM SUBSTITUE REMPLACER CHERCHE TROUVE EXACT ESTVIDE ESTNUM ESTTEXTE ESTERREUR ESTNA NON MOD PUISSANCE EXP LN LOG LOG10 REPT CONCATENER TEXTE.AVANT TEXTE.APRES DATE FIN.MOIS MOIS.DECALER PLAFOND PLANCHER'.split(' '));
 /** La fonction qui entoure une place de la formule ; vide si elle est au premier niveau. */
 function autourDe(formule: string, place: number): string {
