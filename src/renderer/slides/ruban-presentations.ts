@@ -1,7 +1,7 @@
 import {
   AArrowDown, AArrowUp, AlignCenter, AlignHorizontalDistributeCenter, AlignHorizontalJustifyCenter, AlignHorizontalJustifyEnd, AlignHorizontalJustifyStart, AlignJustify, AlignLeft, AlignRight, AlignVerticalDistributeCenter, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine,
-  BarChart3, Baseline, Bold, BringToFront, CalendarDays, CaseSensitive, ChevronDown as Bas, ChevronUp as Haut, ClipboardPaste, Columns2, Combine, Contrast, Copy, CopyPlus, Crop, Eraser, EyeOff, FilePlus2, Film, FlipHorizontal2, FlipVertical2, Grid2x2, Group, Hash, Highlighter, Image as IcôneImage, Images, Indent, Italic, LayoutTemplate, Link as IcôneLien, List, ListOrdered, Magnet,
-  Maximize, MonitorPlay, MoveHorizontal, MoveVertical, NotebookText, Omega, Outdent, PaintBucket, Paintbrush, Palette, PanelBottom, PanelRight, PenLine, Play, Plus, Presentation, RectangleHorizontal, Repeat, Replace, RotateCw, Ruler, Scaling, Scissors, Search, SendToBack, Settings2, Shapes, Sparkles, SplitSquareHorizontal, Square, SquareDashedMousePointer, Strikethrough, Subscript, Sun, Superscript, Table as IcôneTableau, TableCellsMerge, TableCellsSplit, TextCursorInput, Trash2, Type, Underline, Ungroup, UnfoldVertical, ZoomIn,
+  BarChart3, Baseline, Bold, BringToFront, CalendarDays, CaseSensitive, ChevronDown as Bas, ChevronUp as Haut, Circle, ClipboardPaste, Columns2, Combine, Contrast, Copy, CopyPlus, Crop, Eraser, EyeOff, FilePlus2, Film, FlipHorizontal2, FlipVertical2, Grid2x2, Group, Hash, Highlighter, Image as IcôneImage, Images, Indent, Italic, LayoutTemplate, Link as IcôneLien, List, ListOrdered, Magnet,
+  Maximize, MonitorPlay, MoveHorizontal, MoveVertical, NotebookText, Omega, Outdent, PaintBucket, Paintbrush, Palette, PanelBottom, PanelRight, PenLine, Play, Plus, Presentation, Repeat, Replace, RotateCw, Ruler, Scaling, Scissors, Search, SendToBack, Settings2, Shapes, Sparkles, SplitSquareHorizontal, Square, SquareDashedMousePointer, Strikethrough, Subscript, Sun, Superscript, Table as IcôneTableau, TableCellsMerge, TableCellsSplit, TextCursorInput, Trash2, Type, Underline, Ungroup, UnfoldVertical, ZoomIn,
 } from 'lucide';
 import { type AnimEffect, type Dash, type NumStyle, type ParaStyle, type RunStyle, type SlideObject, type Stroke, type TableLook, type TransitionType } from '../../formats/slides/model';
 import { FORMATS, PALETTES_DE_THÈME, THÈMES, appliquerDisposition, appliquerThème, changerTaille, réinitialiser } from '../../formats/slides/themes';
@@ -85,6 +85,7 @@ export function ongletsPrésentation(a: Atelier, o: OutilsPrésentation): Onglet
   const contour = (f: (s: Stroke) => void): void => scène.modifierFeuilles((x) => { if (x.type === 'shape' || x.type === 'image') { const s: Stroke = x.stroke ? { ...x.stroke } : { color: 'tx1', width: 1.33 }; f(s); x.stroke = s; } });
 
   // ---------- Éléments partagés ----------
+  const libellé = (texte: string): ÉlémentDeRuban => ({ type: 'libre', element: el('span', 'rb-texte', texte) });
   const remplissage = (classe: string) => boutonCouleur({
     icône: PaintBucket, titre: fr.slides.toolbar.fillColor, classe, aucune: fr.slides.toolbar.noColor, thème, transparence: true, disponible: () => scène.sélection().some((x) => x.type === 'group' || x.type === 'table' || (x.type === 'shape' && !estLigne(x.shape))),
     courante: () => { const x = objet(); const f = x?.type === 'shape' ? x.fill : x?.type === 'table' ? scène.cellulesChoisies(x)[0]?.fill : null; return typeof f === 'string' ? f : null; },
@@ -202,7 +203,7 @@ export function ongletsPrésentation(a: Atelier, o: OutilsPrésentation): Onglet
         galerie('Tableau', IcôneTableau, (fermer) => grilleDeTableau((r, c) => o.insérerTableau(r, c), fermer), { grand: true, libellé: 'Tableau', action: 'insert:table' }), action('slides:insert-image', IcôneImage, fr.slides.toolbar.insertImage, { grand: true, libellé: 'Image' }), b('Insérer un graphique', BarChart3, () => o.insérerGraphique(), { grand: true, libellé: 'Graphique', action: 'slides:insert-chart' }), action('slides:insert-media', Film, fr.slides.toolbar.insertMedia, { grand: true, libellé: 'Son, vidéo' }),
       ] },
       { titre: 'Formes', icône: Shapes, contenu: [formes({ grand: true, libellé: 'Formes' }), { rangées: [
-        [action('slides:insert-rect', Square, fr.slides.toolbar.insertRect), action('slides:insert-ellipse', RectangleHorizontal, fr.slides.toolbar.insertEllipse)],
+        [action('slides:insert-rect', Square, fr.slides.toolbar.insertRect), action('slides:insert-ellipse', Circle, fr.slides.toolbar.insertEllipse)],
         [b('Trait', MoveHorizontal, () => o.insérerForme({ shape: 'line' }), { actif: () => scène.outilActif?.type === 'forme' && scène.outilActif.shape === 'line' }), b('Dessin à main levée', PenLine, () => o.insérerForme({ libre: true }), { actif: () => scène.outilActif?.type === 'libre' })],
       ] }] },
       { titre: 'Texte', icône: TextCursorInput, contenu: [action('slides:insert-text', TextCursorInput, fr.slides.toolbar.insertText, { grand: true, libellé: 'Zone de texte' }), b('En-tête et pied de page', PanelBottom, () => void ouvrirPied(a), { grand: true, libellé: 'Pied de page' }), { rangées: [
@@ -226,7 +227,7 @@ export function ongletsPrésentation(a: Atelier, o: OutilsPrésentation): Onglet
       ] }, b('Personnaliser le thème', Settings2, () => void ouvrirThèmePersonnalisé(a), { grand: true, libellé: 'Personnaliser' })] },
       { titre: 'Diapositive', icône: Scaling, contenu: [
         menu('Taille des diapositives', Scaling, () => [...FORMATS.map((f): Entrée => ({ libellé: f.nom, cochée: Math.abs(f.w - a.doc.width) < 2 && Math.abs(f.h - a.doc.height) < 2, faire: () => a.changer(() => changerTaille(a.doc, f.w, f.h), 'textes') })), { séparateur: true }, { libellé: 'Personnalisée…', faire: () => void ouvrirTaille(a) }], { grand: true, libellé: 'Taille' }),
-        boutonCouleur({ icône: PaintBucket, titre: fr.slides.toolbar.background, classe: 'tb-background', aucune: 'Fond du thème', thème, courante: () => { const f = fondDe(a.doc, a.diapo); return typeof f === 'string' ? f : null; }, appliquer: (c) => a.changer(() => { for (const i of a.choisies()) { if (c) a.doc.slides[i].background = c; else delete a.doc.slides[i].background; } }, 'tout'), plus: [{ libellé: 'Dégradé ou image…', faire: () => { scène.sélectionner(null); o.format.montrerSection('fond'); } }] }),
+        { rangées: [[libellé('Arrière-plan')], [boutonCouleur({ icône: PaintBucket, titre: fr.slides.toolbar.background, classe: 'tb-background', aucune: 'Fond du thème', thème, courante: () => { const f = fondDe(a.doc, a.diapo); return typeof f === 'string' ? f : null; }, appliquer: (c) => a.changer(() => { for (const i of a.choisies()) { if (c) a.doc.slides[i].background = c; else delete a.doc.slides[i].background; } }, 'tout'), plus: [{ libellé: 'Dégradé ou image…', faire: () => { scène.sélectionner(null); o.format.montrerSection('fond'); } }] })]] },
       ] },
     ],
   };
@@ -247,7 +248,6 @@ export function ongletsPrésentation(a: Atelier, o: OutilsPrésentation): Onglet
   const secondes = (classe: string, titre: string, valeur: () => number | undefined, changer: (ms: number | null) => void, disponible: () => boolean): ÉlémentDeRuban => ({
     type: 'liste', titre, classe, largeur: 78, disponible, options: () => [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10].map((s) => ({ valeur: String(s), libellé: `${String(s).replace('.', ',')} s` })), valeur: () => { const v = valeur(); return v === undefined ? '' : String(Math.round(v / 10) / 100); }, écrire: (v) => (v ? `${v.replace('.', ',')} s` : ''), libre: (s) => { const n = Number(s.replace(',', '.').replace(/\s*s$/, '')); return s && Number.isFinite(n) && n >= 0 && n <= 3600 ? String(n) : null; }, choisir: (v) => changer(v === '' ? null : Number(v) * 1000),
   });
-  const libellé = (texte: string): ÉlémentDeRuban => ({ type: 'libre', element: el('span', 'rb-texte', texte) });
   const animée = (): boolean => !!transition()?.type;
   const transitions: Onglet = {
     id: 'transitions', titre: 'Transitions',

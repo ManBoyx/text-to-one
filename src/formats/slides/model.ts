@@ -33,7 +33,7 @@ export interface RunStyle {
   caps?: 'all' | 'small';
   /** Espace ajouté entre les lettres, en points. */
   spacing?: number;
-  /** Adresse web, ou « #next », « #prev », « #first », « #last », « #<identifiant de diapositive> ». */
+  /** Adresse web, ou « #suivante », « #precedente », « #premiere », « #derniere », « #fin », « #<identifiant de diapositive> ». */
   link?: string;
 }
 

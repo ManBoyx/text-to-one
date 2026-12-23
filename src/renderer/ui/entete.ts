@@ -47,7 +47,7 @@ export function créerEntête(o: OptionsEntête): Entête {
   état.setAttribute('role', 'status');
   let courant = '';
   const largeur = () => {
-    nom.style.width = `${Math.min(46, Math.max(6, nom.value.length + 2))}ch`;
+    nom.style.width = `${Math.min(46, Math.max(9, nom.value.length + 3))}ch`;
   };
   const valider = async () => {
     const saisi = nom.value.trim();

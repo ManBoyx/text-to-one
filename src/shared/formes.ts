@@ -145,11 +145,13 @@ function régulier(n: number, w: number, h: number, départ = -90): string {
 /** Une étoile à n branches ; `creux` est le rayon intérieur (50000 = le bord). */
 function étoile(n: number, w: number, h: number, creux: number): string {
   const r = borner(creux, 0, 50000) / 50000;
+  // PowerPoint élargit les étoiles dont les pointes ne touchent pas les quatre bords, pour remplir la boîte.
+  const [kx, ky] = ({ 5: [1.05146, 1.10557], 6: [1.1547, 1], 7: [1.02572, 1.0521], 10: [1.05146, 1] } as Record<number, [number, number]>)[n] ?? [1, 1];
   const pts: number[] = [];
   for (let i = 0; i < n * 2; i++) {
     const angle = (-90 + (i * 180) / n) * RAD;
     const k = i % 2 ? r : 1;
-    pts.push(w / 2 + (w / 2) * k * Math.cos(angle), h / 2 + (h / 2) * k * Math.sin(angle));
+    pts.push(w / 2 + (w / 2) * kx * k * Math.cos(angle), (h / 2) * ky * (1 + k * Math.sin(angle)));
   }
   return poly(...pts);
 }

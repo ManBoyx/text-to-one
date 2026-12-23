@@ -95,13 +95,13 @@ export function créerVoletFormat(a: Atelier): VoletFormat {
   };
 
   /** Les réglages d'un fond : aucun, couleur, dégradé, image. */
-  const remplissage = (fond: Fill, changer: (f: Fill, fini: boolean) => void, aucun = true): HTMLElement[] => {
-    const genre = !fond ? 'aucun' : typeof fond === 'string' ? 'uni' : fond.type === 'gradient' ? 'degrade' : 'image';
+  const remplissage = (fond: Fill | undefined, changer: (f: Fill | undefined, fini: boolean) => void, aucun = true, duStyle = ''): HTMLElement[] => {
+    const genre = fond === undefined && duStyle ? 'style' : !fond ? 'aucun' : typeof fond === 'string' ? 'uni' : fond.type === 'gradient' ? 'degrade' : 'image';
     const base: Couleur = typeof fond === 'string' ? fond : fond?.type === 'gradient' ? fond.stops[0].color : 'accent1';
     const image = async (): Promise<void> => { const src = await choisirImage(a.notifier); if (src) changer({ type: 'picture', src }, true); };
-    const lignes: HTMLElement[] = [ligne('Type', choix('Type de remplissage', genre, [...(aucun ? ([['aucun', 'Aucun']] as [string, string][]) : []), ['uni', 'Couleur unie'], ['degrade', 'Dégradé'], ['image', 'Image']], (v) => {
+    const lignes: HTMLElement[] = [ligne('Type', choix('Type de remplissage', genre, [...(duStyle ? ([['style', duStyle]] as [string, string][]) : []), ...(aucun ? ([['aucun', 'Aucun']] as [string, string][]) : []), ['uni', 'Couleur unie'], ['degrade', 'Dégradé'], ['image', 'Image']], (v) => {
       if (v === 'image') { void image(); return actualiser(true); }
-      changer(v === 'aucun' ? null : v === 'uni' ? base : { type: 'gradient', angle: 90, stops: [{ pos: 0, color: base }, { pos: 100, color: lireCouleur(base).base.startsWith('#') ? '#ffffff' : `${lireCouleur(base).base}:60` }] }, true);
+      changer(v === 'style' ? undefined : v === 'aucun' ? null : v === 'uni' ? base : { type: 'gradient', angle: 90, stops: [{ pos: 0, color: base }, { pos: 100, color: lireCouleur(base).base.startsWith('#') ? '#ffffff' : `${lireCouleur(base).base}:60` }] }, true);
     }))];
     if (typeof fond === 'string') {
       const op = lireCouleur(fond).opacité;
@@ -201,7 +201,7 @@ export function créerVoletFormat(a: Atelier): VoletFormat {
     const s = scène.sélection();
     if (!s.length) {
       const fond = fondDe(a.doc, a.diapo);
-      const poser = (f: Fill, fini: boolean): void => {
+      const poser = (f: Fill | undefined, fini: boolean): void => {
         const f2 = f ?? 'bg1';
         if (!fini) { a.diapo.background = f2; scène.dessiner(); return; }
         a.changer(() => { for (const i of a.choisies()) a.doc.slides[i].background = structuredClone(f2); }, 'tout');
@@ -214,8 +214,8 @@ export function créerVoletFormat(a: Atelier): VoletFormat {
     const o = s[0];
     const uneLigne = o.type === 'shape' && (estLigne(o.shape) || (!!o.path && o.fill === null));
     const sections: (HTMLElement | null)[] = [];
-    if (o.type === 'shape' && !uneLigne) sections.push(section('remplissage', 'Remplissage', ...remplissage(o.fill, (f, fini) => appliquer((x) => { if (x.type === 'shape' && !estLigne(x.shape)) x.fill = structuredClone(f); }, fini))));
-    if (o.type === 'table') sections.push(section('remplissage', 'Remplissage des cellules', ...remplissage(scène.cellulesChoisies(o)[0]?.fill ?? null, (f, fini) => { const poser = (x: SlideObject): void => { if (x.type === 'table') for (const c of scène.cellulesChoisies(x)) c.fill = structuredClone(f); }; if (fini) scène.modifier(poser); else { scène.sélection().forEach(poser); scène.dessiner(); } })));
+    if (o.type === 'shape' && !uneLigne) sections.push(section('remplissage', 'Remplissage', ...remplissage(o.fill, (f, fini) => appliquer((x) => { if (x.type === 'shape' && !estLigne(x.shape)) x.fill = structuredClone(f ?? null); }, fini))));
+    if (o.type === 'table') sections.push(section('remplissage', 'Remplissage des cellules', ...remplissage(scène.cellulesChoisies(o)[0]?.fill, (f, fini) => { const poser = (x: SlideObject): void => { if (x.type === 'table') for (const c of scène.cellulesChoisies(x)) { if (f === undefined) delete c.fill; else c.fill = structuredClone(f); } }; if (fini) scène.modifier(poser); else { scène.sélection().forEach(poser); scène.dessiner(); } }, true, 'Celui du style')));
     if (o.type === 'image') sections.push(section('image', 'Image',
       ligne('Luminosité', curseur('Luminosité', Math.round(o.brightness ?? 0), -100, 100, '', (n, fini) => appliquer((x) => { if (x.type === 'image') { if (n) x.brightness = n; else delete x.brightness; } }, fini))),
       ligne('Contraste', curseur('Contraste', Math.round(o.contrast ?? 0), -100, 100, '', (n, fini) => appliquer((x) => { if (x.type === 'image') { if (n) x.contrast = n; else delete x.contrast; } }, fini))),

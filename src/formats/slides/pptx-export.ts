@@ -5,10 +5,10 @@ import { hexOoxml } from '../ooxml/couleurs';
 import { TYPE_PARTIE_GRAPHIQUE, écrireGraphique, type RéférencesDeGraphique } from '../ooxml/graphique';
 import { ConstructeurOoxml, NS_RELATIONS } from '../ooxml/paquet';
 import { échapper } from '../xml';
-import { blip, corps, couleur, effets, emu, fond, géométrie, mise, niveaux, paragraphe, trait, xfrm, plein, type Écriture } from './dml-export';
+import { blip, corps, couleur, effets, emu, fond, géométrie, mise, niveaux, paragraphe, trait, xfrm, plein, type Écriture, propriétésDeMorceau } from './dml-export';
 import { aspectDeCellule, fondSombre, traitCommun } from './heritage';
 import { IMAGE_UNIE, Médiathèque } from './images-export';
-import { estVideTexte, sansVide, tousLesObjets, type ChartObject, type LevelStyle, type Place, type RunStyle, type ShapeObject, type Slide, type SlideLayout, type SlideObject, type SlidesDoc, type TableLook, type TableObject } from './model';
+import { estVideTexte, sansVide, texteDe, tousLesObjets, type ChartObject, type LevelStyle, type Place, type RunStyle, type ShapeObject, type Slide, type SlideLayout, type SlideObject, type SlidesDoc, type TableLook, type TableObject } from './model';
 import { STYLES_DE_TABLEAU } from './pptx-import';
 import { écrireAnimations, écrireTransition, type MédiaAnimé } from './pptx-timing';
 import { dispositionDe, estPied, fabriquerDispositions, familleDePlace, niveauxÀPuces, placeDe } from './themes';
@@ -55,7 +55,12 @@ class Rédacteur {
   readonly c = new ConstructeurOoxml();
   graphiques = 0;
   readonly styles = new Map<string, TableLook>();
-  constructor(readonly doc: SlidesDoc, readonly médias: Médiathèque, readonly partieDe: Map<string, string>) {}
+  /** Le pied de page, s'il est le même partout : PowerPoint et LibreOffice l'attendent aussi dans le masque. */
+  readonly piedCommun: string;
+  constructor(readonly doc: SlidesDoc, readonly médias: Médiathèque, readonly partieDe: Map<string, string>) {
+    const pieds = new Set(doc.slides.flatMap((d) => d.objects.flatMap((o) => (o.type === 'shape' && o.ph?.type === 'ftr' ? [texteDe(o.text)] : []))));
+    this.piedCommun = pieds.size === 1 ? [...pieds][0] : '';
+  }
 
   /** Tout ce qu'une partie (diapositive, disposition, masque) relie. */
   écriture(partie: string): Écriture {
@@ -204,8 +209,10 @@ class Rédacteur {
 
   place(p: Place, n: number, e: Écriture, avecNiveaux: boolean): string {
     const famille = familleDePlace(p.ph.type);
-    const champ = p.ph.type === 'sldNum' ? '<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr lang="fr-FR"/><a:t>‹N°›</a:t></a:fld>' : p.ph.type === 'dt' ? '' : p.ph.type === 'ftr' ? '' : `<a:r><a:rPr lang="fr-FR"/><a:t>${échapper(p.prompt ?? 'Texte')}</a:t></a:r>`;
-    return `<p:sp><p:nvSpPr><p:cNvPr id="${n}" name="${échapper({ title: 'Titre', dt: 'Date', ftr: 'Pied de page', sldNum: 'Numéro' }[famille] ?? 'Contenu')} ${n}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph${p.ph.type === 'obj' ? '' : ` type="${p.ph.type}"`}${estPied(p.ph.type) ? ' sz="quarter"' : ''}${p.ph.idx !== undefined ? ` idx="${p.ph.idx}"` : ''}${estPied(p.ph.type) ? '' : ' hasCustomPrompt="1"'}/></p:nvPr></p:nvSpPr><p:spPr>${xfrm(p)}${avecNiveaux ? '' : '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'}${p.fill ? fond(p.fill, e) : ''}${p.stroke ? trait(p.stroke) : ''}</p:spPr><p:txBody>${mise(p.text, true)}<a:lstStyle>${avecNiveaux ? niveaux(p.text.levels, e) : ''}</a:lstStyle><a:p>${champ}${champ ? '' : '<a:endParaRPr lang="fr-FR"/>'}</a:p></p:txBody></p:sp>`;
+    const { font, size, color } = p.text.levels?.[0] ?? {}; // écrits en clair : LibreOffice ne les hérite pas pour un pied de page vide
+    const pied = { font, size, color };
+    const champ = p.ph.type === 'sldNum' ? '<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr lang="fr-FR"/><a:t>‹N°›</a:t></a:fld>' : p.ph.type === 'dt' ? '' : p.ph.type === 'ftr' ? (this.piedCommun ? `<a:r>${propriétésDeMorceau('rPr', pied, e)}<a:t>${échapper(this.piedCommun)}</a:t></a:r>` : '') : `<a:r><a:rPr lang="fr-FR"/><a:t>${échapper(p.prompt ?? 'Texte')}</a:t></a:r>`;
+    return `<p:sp><p:nvSpPr><p:cNvPr id="${n}" name="${échapper({ title: 'Titre', dt: 'Date', ftr: 'Pied de page', sldNum: 'Numéro' }[famille] ?? 'Contenu')} ${n}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph${p.ph.type === 'obj' ? '' : ` type="${p.ph.type}"`}${estPied(p.ph.type) ? ' sz="quarter"' : ''}${p.ph.idx !== undefined ? ` idx="${p.ph.idx}"` : ''}${estPied(p.ph.type) ? '' : ' hasCustomPrompt="1"'}/></p:nvPr></p:nvSpPr><p:spPr>${xfrm(p)}${avecNiveaux ? '' : '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'}${p.fill ? fond(p.fill, e) : ''}${p.stroke ? trait(p.stroke) : ''}</p:spPr><p:txBody>${mise(p.text, true)}<a:lstStyle>${avecNiveaux ? niveaux(p.text.levels, e) : ''}</a:lstStyle><a:p>${champ}${champ ? '' : propriétésDeMorceau('endParaRPr', pied, e)}</a:p></p:txBody></p:sp>`;
   }
 }
 

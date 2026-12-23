@@ -70,7 +70,7 @@ export function géométrie(o: Pick<ShapeObject, 'shape' | 'adj' | 'path'>): str
 // ---------- Texte ----------
 
 const police = (f: string | undefined): string => (f ? (f === '+titre' ? '+mj-lt' : f === '+texte' ? '+mn-lt' : f) : '');
-function propriétésDeMorceau(balise: string, r: RunStyle, e: Écriture, langue = true): string {
+export function propriétésDeMorceau(balise: string, r: RunStyle, e: Écriture, langue = true): string {
   const a = [langue ? ' lang="fr-FR"' : '', r.size ? ` sz="${Math.round(Math.max(1, Math.min(4000, r.size)) * 100)}"` : '', r.bold === undefined ? '' : ` b="${r.bold ? 1 : 0}"`, r.italic === undefined ? '' : ` i="${r.italic ? 1 : 0}"`, r.underline === undefined ? '' : ` u="${r.underline ? 'sng' : 'none'}"`, r.strike === undefined ? '' : ` strike="${r.strike ? 'sngStrike' : 'noStrike'}"`, r.caps ? ` cap="${r.caps}"` : '', r.spacing ? ` spc="${Math.round(r.spacing * 100)}"` : '', r.script ? ` baseline="${r.script === 'super' ? 30000 : -25000}"` : ''].join('');
   const p = police(r.font);
   const enfants = (r.color ? plein(r.color) : '') + (r.highlight ? `<a:highlight>${couleur(r.highlight)}</a:highlight>` : '') + (p ? (p.startsWith('+') ? `<a:latin typeface="${p}"/><a:ea typeface="${p.replace('lt', 'ea')}"/><a:cs typeface="${p.replace('lt', 'cs')}"/>` : `<a:latin typeface="${échapper(p)}"/><a:cs typeface="${échapper(p)}"/>`) : '') + (r.link ? (e.lien(r.link) ?? '') : '');

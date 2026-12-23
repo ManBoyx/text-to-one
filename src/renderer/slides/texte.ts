@@ -94,6 +94,7 @@ export function calculerParagraphes(corps: TextBody, c: ContexteDeTexte): Paragr
     const taille = tailleDuParagraphe(p, base.size);
     const puce = puces[i] ? puceAffichée(puces[i], base.bullet?.font) : '';
     const css = cssDuParagraphe(base, taille, puce, c, p.runs[0]?.size ?? base.size);
+    if (!i) delete css['padding-top']; // PowerPoint et LibreOffice ignorent l'espace avant le premier paragraphe
     if (puce && base.bullet?.font && /wingdings|symbol/i.test(base.bullet.font)) delete css['--puce-police'];
     return { css, puce, base, taille };
   });

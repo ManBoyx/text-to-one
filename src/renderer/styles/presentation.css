@@ -420,6 +420,7 @@
 .par[data-puce]::before {
   display: inline-block;
   min-width: var(--puce-largeur, 1em);
+  padding-right: 0.2em;
   box-sizing: border-box;
   color: var(--puce-couleur, inherit);
   content: attr(data-puce);
@@ -841,6 +842,11 @@
   margin: 0;
   padding: 0 6px;
   font-size: 12.5px;
+}
+.volet .champ-pastille {
+  flex: none;
+  width: 46px;
+  height: 26px;
 }
 .volet .fmt-nombre {
   width: 74px;
@@ -1295,7 +1301,6 @@
     width: 148px;
   }
   .sl-panel:not(.est-trieuse) .thumb-place {
-    width: 108px;
     min-height: 0;
     zoom: 0.62;
   }

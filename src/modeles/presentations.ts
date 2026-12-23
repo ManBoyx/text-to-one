@@ -74,7 +74,7 @@ const modèles: Modèle[] = [
   faire('bilan', 'Bilan de projet', 'Travail', () => monter('filet', [
     ['title', ['Bilan du projet', 'Équipe · Mois et année']],
     ['obj', ['En bref', 'Ce qui était prévu\nCe qui est fait\nCe qui reste']],
-    ['obj', ['Avancement', null], graphique(1, { type: 'colonnes', catégories: ['Janvier', 'Février', 'Mars', 'Avril'], séries: [{ nom: 'Prévu', valeurs: [20, 45, 70, 100] }, { nom: 'Réalisé', valeurs: [18, 40, 74, 92] }], légende: 'bas', grille: true, format: 'pourcentage' })],
+    ['obj', ['Avancement', null], graphique(1, { type: 'colonnes', catégories: ['Janvier', 'Février', 'Mars', 'Avril'], séries: [{ nom: 'Prévu', valeurs: [0.2, 0.45, 0.7, 1] }, { nom: 'Réalisé', valeurs: [0.18, 0.4, 0.74, 0.92] }], légende: 'bas', grille: true, format: 'pourcentage' })],
     ['obj', ['Budget', null], grille(1, [['Poste', 'Prévu', 'Dépensé', 'Reste'], ['Matériel', '4 000 €', '3 650 €', '350 €'], ['Prestations', '12 000 €', '9 800 €', '2 200 €'], ['Déplacements', '1 500 €', '1 720 €', '−220 €']])],
     ['titleOnly', ['Prochaines étapes'], étapes(['Terminer', 'Vérifier', 'Livrer'])],
   ])),
