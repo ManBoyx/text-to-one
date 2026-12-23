@@ -26,7 +26,7 @@ export interface OptionsDeRendu {
   icône?: (jeu: string, rang: 0 | 1 | 2) => string;
 }
 
-const caseDessinée = (cochée: boolean): string =>
+export const caseDessinée = (cochée: boolean): string =>
   `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="#30353d" stroke-width="1.5" style="vertical-align:middle"><rect x="1.5" y="1.5" width="13" height="13" rx="2"/>${cochée ? '<path d="M4.5 8.2l2.4 2.4 4.6-5"/>' : ''}</svg>`;
 
 /** L'alignement d'une valeur sans alignement choisi : les nombres à droite, VRAI/FAUX et les erreurs au centre. */

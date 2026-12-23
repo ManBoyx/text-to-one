@@ -1,8 +1,9 @@
 import { Classeur } from '../formats/sheet/classeur';
 import { bordEnCss, NOMS_DE_CÔTÉ, texteEnCss } from '../formats/sheet/css';
-import { alignementDe } from '../formats/sheet/html';
+import { alignementDe, caseDessinée } from '../formats/sheet/html';
 import { address, colName, feuilleVide, impressionParDéfaut, type Contenu, type Côté, type FeuilleDoc, type GraphiqueDeFeuille, type SheetDoc, type Style } from '../formats/sheet/model';
 import { numéroDeDate } from '../formats/sheet/nombres';
+import { validationDe } from '../formats/sheet/regles';
 import type { Modèle } from './index';
 
 /** Le haut de la première feuille, réduit. */
@@ -21,8 +22,10 @@ export function aperçuTableur(doc: SheetDoc): HTMLElement {
       if (fusion) { cellule.colSpan = Math.min(6, fusion.c2 + 1) - k; cellule.rowSpan = Math.min(14, fusion.r2 + 1) - r; }
       const style = c.style(r, k);
       const { t: _taille, ...reste } = style;
-      cellule.textContent = c.affiché(r, k).texte;
-      cellule.style.cssText = `${texteEnCss(reste)}text-align:${style.a ?? alignementDe(c.valeur(r, k))};${quadrillage ? '' : 'border-color:transparent;'}${Object.entries(style.g ?? {}).map(([x, b]) => `border-${NOMS_DE_CÔTÉ[x as Côté]}:${bordEnCss(b)};`).join('')}`;
+      const valeur = c.valeur(r, k);
+      if (typeof valeur === 'boolean' && validationDe(c.f, r, k)?.type === 'case') cellule.innerHTML = caseDessinée(valeur);
+      else cellule.textContent = c.affiché(r, k).texte;
+      cellule.style.cssText = `${texteEnCss(reste)}text-align:${style.a ?? alignementDe(valeur)};${quadrillage ? '' : 'border-color:transparent;'}${Object.entries(style.g ?? {}).map(([x, b]) => `border-${NOMS_DE_CÔTÉ[x as Côté]}:${bordEnCss(b)};`).join('')}`;
     }
   }
   cadre.append(table);
@@ -84,7 +87,7 @@ const modèles: Modèle[] = [
     a.style(f, 'A1', TITRE).style(f, 'A5:D5', ENTÊTE).style(f, 'B5:D5', { a: 'right' }).style(f, 'A6:D13', CADRE).style(f, 'C3 B6:D13 C15', EUROS).style(f, 'A3 A13:D13 A15 C15', { b: true }).style(f, 'A13:D13', { f: GRIS });
     return a.doc(f);
   }),
-  faire('notes', 'Notes et moyennes', 'École', () => {
+  faire('notes', 'Notes et moyennes', 'Études', () => {
     const a = new Atelier();
     const matières: [string, number, ...(number | '')[]][] = [['Français', 3, 12, 14.5, 11, ''], ['Mathématiques', 4, 9, 13, 15.5, 12], ['Histoire-géographie', 3, 15, 12, '', ''], ['Anglais', 2, 14, 16, 13, ''], ['Physique-chimie', 2, 11, 10.5, 14, ''], ['SVT', 2, 13, 12.5, '', ''], ['EPS', 1, 17, 15, '', '']];
     const f = a.feuille('Trimestre 1', [['Notes et moyennes'], ['Écris tes notes sur 20 : les moyennes se calculent toutes seules.'], [], ['Matière', 'Coef.', 'Note 1', 'Note 2', 'Note 3', 'Note 4', 'Moyenne'], ...matières.map(([nom, coef, ...n], i): Contenu[] => [nom, coef, ...(n as Contenu[]), `=SI(NB(C${i + 5}:F${i + 5});MOYENNE(C${i + 5}:F${i + 5});"")`]), ['Moyenne générale', null, null, null, null, null, '=SOMMEPROD(B5:B11*ESTNUM(G5:G11);SI(ESTNUM(G5:G11);G5:G11;0))/SOMMEPROD(B5:B11*ESTNUM(G5:G11))']], {
@@ -95,7 +98,7 @@ const modèles: Modèle[] = [
     a.style(f, 'A1', TITRE).style(f, 'A2', { c: '#6b6b6b' }).style(f, 'A4:G4', ENTÊTE).style(f, 'B4:G4', { a: 'center' }).style(f, 'A5:G12', CADRE).style(f, 'B5:G12', { a: 'center' }).style(f, 'G5:G12', { n: '0.00', b: true }).style(f, 'A12:G12', { b: true, f: GRIS });
     return a.doc(f);
   }),
-  faire('revisions', 'Planning de révisions', 'École', () => {
+  faire('revisions', 'Planning de révisions', 'Études', () => {
     const a = new Atelier();
     const l = lundi();
     const lignes: [number, string, string, string][] = [[0, 'Mathématiques', 'Fonctions : relire le cours', '45 min'], [0, 'Histoire', 'Apprendre les dates', '30 min'], [1, 'Français', 'Fiche sur le texte étudié', '45 min'], [2, 'Mathématiques', 'Exercices d’entraînement', '1 h'], [2, 'Anglais', 'Vocabulaire', '20 min'], [3, 'SVT', 'Refaire les schémas', '40 min'], [4, 'Physique-chimie', 'Formules à savoir', '30 min'], [5, 'Tout', 'Contrôle blanc', '2 h']];
@@ -107,7 +110,7 @@ const modèles: Modèle[] = [
     a.style(f, 'A1', TITRE).style(f, 'A2:C2', { b: true }).style(f, 'A4:E4', ENTÊTE).style(f, 'A5:E30', CADRE).style(f, 'A5:A30', { n: 'dddd d mmmm', a: 'left' }).style(f, 'D4:E30', { a: 'center' });
     return a.doc(f);
   }),
-  faire('emploi-du-temps', 'Emploi du temps', 'École', () => {
+  faire('emploi-du-temps', 'Emploi du temps', 'Études', () => {
     const a = new Atelier();
     const heures = Array.from({ length: 10 }, (_, i): Contenu[] => [(8 + i) / 24]);
     const f = a.feuille('Semaine', [['Emploi du temps'], [], ['Heure', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'], ...heures], { colonnes: colonnes(70, 120, 120, 120, 120, 120), lignes: { 0: { h: 40 }, 2: { h: 28 }, ...Object.fromEntries(heures.map((_, i) => [i + 3, { h: 40 }])) }, sansQuadrillage: true, impression: { ...impressionParDéfaut(), paysage: true, ajuster: 'page' } });

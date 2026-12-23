@@ -900,6 +900,10 @@
   border: 1px solid #dde2ea;
   white-space: nowrap;
 }
+.aperçu-tableur td svg {
+  width: 8px;
+  height: 8px;
+}
 
 @media print {
   .cadre,
