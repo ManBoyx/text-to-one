@@ -1,13 +1,19 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { strFromU8, unzipSync } from 'fflate';
+import { sheetCodec } from '../../src/formats/sheet';
+import type { SheetDoc } from '../../src/formats/sheet/model';
 
-async function lancer(): Promise<{ app: ElectronApplication; page: Page; dossier: string }> {
+/** `préparer` crée d'abord des fichiers dans le dossier de l'essai, et rend ceux à ouvrir au lancement. */
+async function lancer(préparer: (dossier: string) => string[] | Promise<string[]> = () => []): Promise<{ app: ElectronApplication; page: Page; dossier: string }> {
   const dossier = mkdtempSync(join(tmpdir(), 'tto-e2e-'));
+  const fichiers = await préparer(dossier);
   const app = await electron.launch({
     // TTO_E2E_ARGS : options supplémentaires pour un environnement sans écran (voir la tâche 10 du plan).
-    args: ['.', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), ...(process.env.TTO_E2E_ARGS?.split(' ').filter(Boolean) ?? [])],
+    args: ['.', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), ...(process.env.TTO_E2E_ARGS?.split(' ').filter(Boolean) ?? []), ...fichiers],
     env: { ...process.env, TTO_USER_DATA: join(dossier, 'données') },
   });
   const page = await app.firstWindow();
@@ -121,7 +127,46 @@ test("n'expose que le pont prévu à la page (pas d'accès à Node)", async () =
   expect(exposé.require).toBe('undefined');
   expect(exposé.process).toBe('undefined');
   expect(exposé.fonctions).toEqual(
-    ['clearRecovery', 'closeWindow', 'exportPdf', 'init', 'listRecents', 'onMenu', 'onOpenRequest', 'openDialog', 'openExternal', 'print', 'readRecent', 'save', 'setWindowState', 'writeRecovery'].sort(),
+    ['clearRecovery', 'closeWindow', 'exportPdf', 'forgetRecent', 'init', 'listRecents', 'listVersions', 'onContextAction', 'onMenu', 'onOpenRequest', 'openDialog', 'openExternal', 'pickSavePath', 'prepareContextMenu', 'print', 'readRecent', 'readVersion', 'rename', 'request', 'reveal', 'save', 'setWindowState', 'writeRecovery'].sort(),
   );
+  await app.close();
+});
+
+const VENTES: SheetDoc = {
+  active: 0, styles: [{}, { b: true, f: '#e9ebee' }],
+  feuilles: [
+    { nom: 'Ventes', cellules: { A1: 'Mois', B1: 'Total', A2: 'Janvier', B2: 120, A3: 'Février', B3: 200, B4: '=SOMME(B2:B3)' }, formats: { A1: 1, B1: 1 } },
+    { nom: 'Notes', cellules: { A1: 'Rien à dire' } },
+  ],
+};
+
+test('ouvre un classeur Excel donné au lancement, le modifie, le réenregistre à sa place et le sort en PDF', async () => {
+  let cible = '';
+  const { app, page, dossier } = await lancer(async (d) => {
+    cible = join(d, 'Ventes été.xlsx');
+    writeFileSync(cible, await sheetCodec.encode('xlsx', VENTES, 'Ventes été'));
+    return [pathToFileURL(cible).href]; // l'adresse que donnent certains bureaux Linux
+  });
+  const cellule = (r: number, c: number) => page.locator(`.sg-cell[data-r="${r}"][data-c="${c}"]`);
+  await expect(cellule(3, 1)).toHaveText('320');
+  await expect.poll(() => titre(app)).toBe('Ventes été — Text to One');
+  await cellule(1, 1).click();
+  await page.keyboard.type('150');
+  await page.keyboard.press('Enter');
+  await expect(cellule(3, 1)).toHaveText('350');
+  await cliquerMenu(app, 'file-save');
+  await expect.poll(() => titre(app)).toBe('Ventes été — Text to One');
+  const parties = unzipSync(new Uint8Array(readFileSync(cible)));
+  expect(strFromU8(parties['xl/worksheets/sheet1.xml'])).toMatch(/<v>150<\/v>[\s\S]*<f>SUM\(B2:B3\)<\/f><v>350<\/v>/);
+  expect(strFromU8(parties['xl/workbook.xml'])).toMatch(/name="Ventes"[\s\S]*name="Notes"/);
+
+  const pdf = join(dossier, 'ventes.pdf');
+  await simuler(app, 'showSaveDialog', { canceled: false, filePath: pdf });
+  await cliquerMenu(app, 'file-export-pdf');
+  await expect.poll(() => existsSync(pdf)).toBe(true);
+  const contenu = readFileSync(pdf).toString('latin1');
+  expect(contenu.slice(0, 5)).toBe('%PDF-');
+  expect(contenu.match(/\/Type\s*\/Page\b/g)).toHaveLength(1); // pas de page blanche en plus
+  await expect(cellule(0, 0)).toBeVisible(); // la fenêtre revient à la grille
   await app.close();
 });

@@ -10,9 +10,22 @@ files:
 electronLanguages:
   - fr
 fileAssociations:
+  # Seulement les formats de Text to One : les fichiers Office gardent leur programme habituel,
+  # mais Text to One est proposé dans « Ouvrir avec » (Windows : build/installer.nsh ; Linux : mimeTypes).
   - ext: tto
     name: Document Text to One
     description: Document Text to One
+    mimeType: application/x-text-to-one-document
+    role: Editor
+  - ext: tts
+    name: Classeur Text to One
+    description: Classeur Text to One
+    mimeType: application/x-text-to-one-classeur
+    role: Editor
+  - ext: ttp
+    name: Présentation Text to One
+    description: Présentation Text to One
+    mimeType: application/x-text-to-one-presentation
     role: Editor
 win:
   target:
@@ -27,6 +40,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   perMachine: false
   language: '1036'
+  include: build/installer.nsh
   artifactName: Text-to-One-Installation-${version}.${ext}
 linux:
   target: [AppImage, deb]
@@ -34,7 +48,33 @@ linux:
   syncDesktopName: true
   icon: build/icon.png
   synopsis: Suite bureautique libre
-  description: Text to One réunit un traitement de texte, un tableur et un logiciel de présentations, avec import et export Word, Excel et PowerPoint.
+  description: Text to One réunit un traitement de texte, un tableur et un logiciel de présentations. Il ouvre et enregistre les fichiers Word, Excel, PowerPoint et LibreOffice.
+  mimeTypes:
+    - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+    - application/vnd.openxmlformats-officedocument.wordprocessingml.template
+    - application/vnd.ms-word.document.macroEnabled.12
+    - application/msword
+    - application/vnd.oasis.opendocument.text
+    - application/vnd.oasis.opendocument.text-template
+    - application/rtf
+    - application/epub+zip
+    - text/markdown
+    - text/html
+    - text/plain
+    - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+    - application/vnd.openxmlformats-officedocument.spreadsheetml.template
+    - application/vnd.ms-excel.sheet.macroEnabled.12
+    - application/vnd.ms-excel.sheet.binary.macroEnabled.12
+    - application/vnd.ms-excel
+    - application/vnd.oasis.opendocument.spreadsheet
+    - application/vnd.oasis.opendocument.spreadsheet-template
+    - text/csv
+    - text/tab-separated-values
+    - application/vnd.openxmlformats-officedocument.presentationml.presentation
+    - application/vnd.openxmlformats-officedocument.presentationml.slideshow
+    - application/vnd.openxmlformats-officedocument.presentationml.template
+    - application/vnd.ms-powerpoint
+    - application/vnd.oasis.opendocument.presentation
 # Lanceur AppImage récent : l'ancien exige libfuse2, absente d'une Ubuntu neuve depuis la 22.04.
 toolsets:
   appimage: 1.0.3

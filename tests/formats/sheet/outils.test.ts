@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Classeur } from '../../../src/formats/sheet/classeur';
-import { appliquerFiltre, aDesTitres, basculerFiltre, coller, collerTexte, copier, croiser, découper, enTabulations, rechercher, recopier, remplacer, sommeAuto, supprimerDoublons, trier, valeursDuFiltre, zoneAutour } from '../../../src/formats/sheet/outils';
+import { appliquerFiltre, aDesTitres, basculerFiltre, coller, collerTexte, copier, croiser, découper, enTabulations, lireCharge, rechercher, recopier, remplacer, sommeAuto, supprimerDoublons, trier, valeursDuFiltre, zoneAutour } from '../../../src/formats/sheet/outils';
 import { MiseEnFormeConditionnelle, choixDeListe, respecte } from '../../../src/formats/sheet/regles';
 import { lireZone, type FeuilleDoc, type RègleDeFormat, type Validation } from '../../../src/formats/sheet/model';
 import { interpréter } from '../../../src/formats/sheet/nombres';
@@ -11,6 +11,19 @@ const colonne = (c: Classeur, t: string) => { const x = z(t); const l = []; for 
 const date = (t: string) => interpréter(t).valeur as number;
 
 describe('copier et coller', () => {
+  it('passe d’une fenêtre à l’autre avec les formules et les formats, sans croire ce qui est abîmé', () => {
+    const c = ouvrir({ A1: 2, B1: '=A1*3', C1: '=G!A1' }, { formats: { A1: 1 }, notes: { A1: { auteur: 'Z', texte: 'n' } }, liens: { A1: 'https://exemple.fr' } });
+    const voyage = JSON.parse(JSON.stringify(copier(c, z('A1:C1'))));
+    const autre = ouvrir({ A1: 'x' });
+    coller(autre, lireCharge(voyage)!, z('B2'));
+    expect(autre.contenu(1, 2)).toBe('=B2*3');
+    expect(autre.valeur(1, 2)).toBe(6);
+    expect(autre.style(1, 1)).toMatchObject({ b: true });
+    expect(String(autre.contenu(1, 3) ?? '')).not.toContain('!A1');
+    expect(lireCharge({ ...voyage, liens: { 0: 'javascript:alert(1)' }, styles: { 0: { c: 'red;x:url(y)', b: true } } })).toMatchObject({ styles: { 0: { b: true } } });
+    expect(lireCharge({ ...voyage, liens: { 0: 'javascript:alert(1)' } })!.liens).toBeUndefined();
+    for (const faux of [null, 3, {}, { ...voyage, lignes: 1e9 }, { ...voyage, origines: [] }, { ...voyage, zone: { r1: -1, c1: 0, r2: 0, c2: 2 } }]) expect(lireCharge(faux)).toBeNull();
+  });
   it('décale les formules, répète dans une grande sélection, garde le style', () => {
     const c = ouvrir({ A1: 1, A2: 2, B1: '=A1*10' }, { formats: { B1: 1 } });
     const o = copier(c, z('B1'));

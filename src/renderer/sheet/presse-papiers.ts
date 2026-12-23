@@ -1,7 +1,7 @@
 import { lireTableaux, zoneEnHtml, type TableauLu } from '../../formats/sheet/html';
 import type { Classeur } from '../../formats/sheet/classeur';
 import { MAX_COLS, MAX_ROWS, type Range } from '../../formats/sheet/model';
-import { coller, collerTexte, copier, enTabulations, type Charge, type OptionsDeCollage } from '../../formats/sheet/outils';
+import { COPIE_MAX, coller, collerTexte, copier, enTabulations, lireCharge, type Charge, type OptionsDeCollage } from '../../formats/sheet/outils';
 import { fichiersMédia } from '../ui/media-picker';
 import type { Grille } from './grid';
 
@@ -34,8 +34,9 @@ export class PressePapiers {
     this.copie = { marque, charge, coupée: couper ? { feuille: this.c.f.id, zone } : null };
     e.clipboardData.setData('text/plain', enTabulations(this.c, zone));
     // Les grandes zones partent sans mise en forme vers les autres logiciels : le reste serait trop lourd.
-    if ((zone.r2 - zone.r1 + 1) * (zone.c2 - zone.c1 + 1) <= 20000) e.clipboardData.setData('text/html', `<html><head><meta charset="utf-8"></head><body>${zoneEnHtml(this.c, zone)}</body></html>`);
-    e.clipboardData.setData(TYPE, marque);
+    const petite = charge.lignes * charge.colonnes <= COPIE_MAX;
+    if (petite) e.clipboardData.setData('text/html', `<html><head><meta charset="utf-8"></head><body>${zoneEnHtml(this.c, zone)}</body></html>`);
+    e.clipboardData.setData(TYPE, JSON.stringify({ marque, ...(petite ? { charge } : {}) }));
     this.grille.copiée = { feuille: this.c.f.id, zone };
     this.grille.placerSélection();
   }
@@ -44,9 +45,17 @@ export class PressePapiers {
     const d = e.clipboardData;
     if (!d) return;
     e.preventDefault();
-    const marque = d.getData(TYPE);
+    let reçue: { marque?: unknown; charge?: unknown } = {};
+    try { reçue = JSON.parse(d.getData(TYPE) || '{}') ?? {}; } catch { /* une copie venue d'ailleurs */ }
     const texte = d.getData('text/plain');
-    if (this.copie && marque === this.copie.marque) { this.coller(sansForme ? { quoi: 'valeurs' } : {}); return; }
+    if (this.copie && reçue.marque === this.copie.marque) { this.coller(sansForme ? { quoi: 'valeurs' } : {}); return; }
+    const charge = reçue.charge ? lireCharge(reçue.charge) : null;
+    if (charge) {
+      // Copié dans une autre fenêtre : formules et formats suivent, et le collage spécial marche aussi.
+      this.copie = { marque: String(reçue.marque), charge, coupée: null };
+      this.coller(sansForme ? { quoi: 'valeurs' } : {});
+      return;
+    }
     const html = d.getData('text/html');
     if (html && !sansForme) {
       const tableau = lireTableaux(html)[0];

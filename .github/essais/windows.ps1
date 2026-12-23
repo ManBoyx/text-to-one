@@ -53,11 +53,22 @@ $desinstallateur = $Matches[1]
 $programme = Join-Path (Split-Path $desinstallateur) 'Text to One.exe'
 Essayer 'installateur' $programme
 
+# « Ouvrir avec » : proposé pour les fichiers Office, sans devenir le programme par défaut.
+foreach ($ext in 'docx', 'xlsx', 'pptx', 'odt') {
+  $cle = "HKCU:\Software\Classes\.$ext"
+  if (-not ((Get-Item "$cle\OpenWithProgids" -ErrorAction SilentlyContinue).Property -contains 'TextToOne.Fichier')) { throw "« Ouvrir avec » absent pour .$ext" }
+  if ((Get-Item $cle).GetValue('')) { throw "L'installateur a pris la place du programme par défaut de .$ext" }
+}
+$commande = (Get-Item 'HKCU:\Software\Classes\TextToOne.Fichier\shell\open\command').GetValue('')
+if ($commande -ne "`"$programme`" `"%1`"") { throw "Commande d'ouverture inattendue : $commande" }
+Write-Host 'OK : proposé dans « Ouvrir avec »'
+
 # Désinstallation : le programme se recopie ailleurs puis rend la main, il faut attendre la fin.
 Start-Process $desinstallateur -ArgumentList '/S' -Wait
 for ($i = 0; $i -lt 60 -and ((Test-Path $programme) -or (Lire-Installation)); $i++) { Start-Sleep 1 }
 if (Test-Path $programme) { throw 'Le programme est encore là après la désinstallation' }
 if (Lire-Installation) { throw "L'entrée est encore là dans les applications installées" }
+if (Test-Path 'HKCU:\Software\Classes\TextToOne.Fichier') { throw '« Ouvrir avec » est encore là après la désinstallation' }
 Write-Host 'OK : désinstallation complète'
 
 # Zip

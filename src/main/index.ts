@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { app, BrowserWindow, dialog, Menu, shell } from 'electron';
 import { fr } from '../renderer/fr';
 import { APP_EXTENSIONS, OPENABLE_EXTENSIONS, type AppKind } from '../shared/kinds';
@@ -21,7 +22,9 @@ app.setAppUserModelId('io.github.manboyx.texttoone');
 /** Les documents donnés en argument (double-clic dans l'explorateur). */
 async function cheminsDocuments(argv: string[]): Promise<string[]> {
   const motif = new RegExp(`\\.(${OPENABLE_EXTENSIONS.join('|')})$`, 'i');
-  const candidats = argv.slice(process.defaultApp ? 2 : 1).filter((a) => !a.startsWith('-') && motif.test(a));
+  // Certains bureaux Linux donnent une adresse file:// au lieu d'un chemin.
+  const chemin = (a: string): string => { try { return a.startsWith('file://') ? fileURLToPath(a) : a; } catch { return a; } };
+  const candidats = argv.slice(process.defaultApp ? 2 : 1).map(chemin).filter((a) => !a.startsWith('-') && motif.test(a));
   const existants: string[] = [];
   for (const chemin of candidats) {
     if (await fs.stat(chemin).then((s) => s.isFile(), () => false)) existants.push(chemin);

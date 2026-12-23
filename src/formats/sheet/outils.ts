@@ -2,6 +2,7 @@ import { clé, colonneDe, estFormule, ligneDe, propre, type CellValue, type Clas
 import { MAX_COLS, MAX_ROWS, address, contient, lireZone, seCroisent, uneSeule, écrireZone, type Contenu, type Filtre, type Range, type Style } from './model';
 import { JOURS, MOIS, MOIS_COURTS, estFormatDeDate, interpréter } from './nombres';
 import { répond } from './regles';
+import { nettoyerStyle } from './tts';
 
 // Les outils du tableur : copier-coller, recopie, tri, filtre, doublons, recherche, sommes, tableau croisé.
 
@@ -52,6 +53,38 @@ export function copier(c: Classeur, brute: Range, f = c.f): Charge {
     if (fusions.length) o.fusions = fusions.map((m) => ({ r1: m.r1 - z.r1, c1: m.c1 - z.c1, r2: m.r2 - z.r1, c2: m.c2 - z.c1 }));
   }
   return o;
+}
+
+/** Au-delà, une copie voyage vers les autres fenêtres sans ses formules ni ses formats. */
+export const COPIE_MAX = 20000;
+
+/**
+ * Une copie faite dans une autre fenêtre de Text to One. Le presse-papiers est à tout le monde : chaque champ est vérifié.
+ * Une formule qui cite une autre feuille ne garde que son résultat, puisque cette feuille n'est pas dans ce classeur.
+ */
+export function lireCharge(brut: unknown): Charge | null {
+  const objet = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+  const b = objet(brut);
+  const entier = (v: unknown, max: number): number => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : NaN);
+  const [zb, lignes, colonnes] = [objet(b.zone), entier(b.lignes, MAX_ROWS), entier(b.colonnes, MAX_COLS)];
+  const zone: Range = { r1: entier(zb.r1, MAX_ROWS - 1), c1: entier(zb.c1, MAX_COLS - 1), r2: entier(zb.r2, MAX_ROWS - 1), c2: entier(zb.c2, MAX_COLS - 1) };
+  if (!(lignes * colonnes >= 1 && lignes * colonnes <= COPIE_MAX) || !(zone.r2 >= zone.r1 && zone.c2 - zone.c1 + 1 === colonnes)) return null;
+  const origines = Array.isArray(b.origines) ? b.origines.map((x) => entier(x, MAX_ROWS - 1)) : [];
+  if (origines.length !== lignes || origines.some(Number.isNaN)) return null;
+  const table = <T>(v: unknown, lire: (x: unknown) => T | undefined): Record<number, T> =>
+    Object.fromEntries(Object.entries(objet(v)).flatMap(([k, x]) => { const y = lire(x); return /^\d{1,5}$/.test(k) && Number(k) < lignes * colonnes && y !== undefined ? [[k, y]] : []; }));
+  const contenu = (x: unknown): Contenu | undefined => ((typeof x === 'number' && Number.isFinite(x)) || typeof x === 'boolean' ? x : typeof x === 'string' ? x.slice(0, 32767) : undefined);
+  const valeurs = table(b.valeurs, contenu);
+  const contenus = table(b.contenus, contenu);
+  for (const [k, v] of Object.entries(contenus)) if (estFormule(v) && String(v).includes('!')) { const w = valeurs[Number(k)]; if (w === undefined) delete contenus[Number(k)]; else contenus[Number(k)] = w; }
+  const notes = table(b.notes, (x): Note | undefined => { const n = objet(x); return typeof n.texte === 'string' ? { ...(typeof n.auteur === 'string' ? { auteur: n.auteur.slice(0, 200) } : {}), texte: n.texte.slice(0, 32767) } as Note : undefined; });
+  const liens = table(b.liens, (x) => (typeof x === 'string' && /^(https?:|mailto:|#)/i.test(x) ? x.slice(0, 2000) : undefined));
+  const fusions = (Array.isArray(b.fusions) ? b.fusions.slice(0, 5000) : []).map(objet).map((m) => ({ r1: entier(m.r1, lignes - 1), c1: entier(m.c1, colonnes - 1), r2: entier(m.r2, lignes - 1), c2: entier(m.c2, colonnes - 1) })).filter((m) => m.r2 >= m.r1 && m.c2 >= m.c1 && !uneSeule(m));
+  return {
+    feuille: '', zone, lignes, colonnes, contenus, valeurs, origines, styles: table(b.styles, (x) => nettoyerStyle(x)),
+    largeurs: Array.from({ length: colonnes }, (_, i) => entier(Array.isArray(b.largeurs) ? b.largeurs[i] : 0, 1500) || 0),
+    ...(Object.keys(notes).length ? { notes } : {}), ...(Object.keys(liens).length ? { liens } : {}), ...(fusions.length ? { fusions } : {}),
+  };
 }
 
 export interface OptionsDeCollage {
