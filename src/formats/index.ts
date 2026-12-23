@@ -17,6 +17,7 @@ import { décoderTexte, signature } from './signature';
 import { importerTexteBrut } from './texte-brut';
 import { packTto, unpackTto } from './tto';
 
+import { enPng } from './images';
 import { écrireSources } from '../shared/bibliographie';
 
 export { FormatError } from './errors';
@@ -24,13 +25,19 @@ export { FormatError } from './errors';
 const encodeur = new TextEncoder();
 
 /** Transforme le document en octets prêts à être écrits dans un fichier du type demandé. */
+/** Les images que le format ne sait pas porter sont redessinées en PNG. */
+async function imagesEnPng(n: JSONContent, refusées: RegExp): Promise<JSONContent> {
+  if (n.type === 'image' && refusées.test(String(n.attrs?.src))) return { ...n, attrs: { ...n.attrs, src: await enPng(String(n.attrs!.src), Number(n.attrs!.width) || undefined, Number(n.attrs!.height) || undefined) } };
+  return n.content ? { ...n, content: await Promise.all(n.content.map((c) => imagesEnPng(c, refusées))) } : n;
+}
+
 export async function encodeDocument(kind: SaveKind, doc: JSONContent, title: string): Promise<Uint8Array> {
   if (kind !== 'tto') doc = écrireSources(doc);
   switch (kind) {
     case 'tto': return packTto(doc);
-    case 'docx': return exportDocx(doc, title);
+    case 'docx': return exportDocx(await imagesEnPng(doc, /^data:image\/(webp|svg\+xml)/), title);
     case 'odt': return exporterOdt(doc, title);
-    case 'rtf': return exporterRtf(doc, title);
+    case 'rtf': return exporterRtf(await imagesEnPng(doc, /^data:image\/(webp|svg\+xml|gif|bmp)/), title);
     case 'epub': return exporterEpub(doc, title);
     case 'html': return encodeur.encode(toHtmlDocument(doc, title));
     case 'txt': return encodeur.encode(toPlainText(doc));

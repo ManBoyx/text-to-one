@@ -1,3 +1,4 @@
+import { nettoyerGraphique, type Graphique } from './graphiques';
 import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core';
 import { Image } from '@tiptap/extension-image';
 import { Table, TableCell, TableHeader, TableView } from '@tiptap/extension-table';
@@ -191,6 +192,15 @@ export const Colonnes = Node.create({
 
 const IMAGE_ACCEPTÉE = /^data:image\/(png|jpeg|gif|webp|bmp|svg\+xml);/i;
 
+/** Un graphique est une image qui garde ses données : tout logiciel la montre, et ici on peut la modifier. */
+const graphiqueÉcrit = (e: HTMLElement): Graphique | null => {
+  try {
+    return nettoyerGraphique(JSON.parse(e.dataset.graphique ?? 'null'));
+  } catch {
+    return null;
+  }
+};
+
 /** Seules les images intégrées au document sont acceptées : aucune image distante n'est jamais chargée. */
 export const ImageIntégrée = Image.extend({
   parseHTML: () => [{ tag: 'img[src^="data:image/"]', getAttrs: (e) => (IMAGE_ACCEPTÉE.test((e as HTMLElement).getAttribute('src') ?? '') ? null : false) }],
@@ -198,6 +208,7 @@ export const ImageIntégrée = Image.extend({
     return {
       ...this.parent?.(),
       habillage: { default: null, parseHTML: (e: HTMLElement) => parmi(HABILLAGES, e.dataset.habillage) ?? (e.style.float === 'left' ? 'gauche' : e.style.float === 'right' ? 'droite' : null), renderHTML: (a: Record<string, unknown>) => (a.habillage ? { 'data-habillage': a.habillage } : {}) },
+      graphique: { default: null, parseHTML: graphiqueÉcrit, renderHTML: (a: Record<string, unknown>) => (a.graphique ? { 'data-graphique': JSON.stringify(a.graphique) } : {}) },
     };
   },
 });

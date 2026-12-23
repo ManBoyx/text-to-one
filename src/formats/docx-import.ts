@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
+import { graphiqueEnAdresse, nettoyerGraphique } from '../shared/graphiques';
 import { nomDAncre } from '../shared/renvois';
 import { bandeVide, nettoyerPage, pageParDéfaut, type Bande, type Commentaire, type MiseEnPage } from '../shared/mise-en-page';
 import { formuleValide } from '../shared/math';
@@ -8,6 +9,7 @@ import { FormatError } from './errors';
 import { adresseSûre, assemblerListes, enDocument, fusionnerTextes, imagesIgnorées, type BlocÀPlat } from './listes';
 import { ommlEnLatex, ommlEnTexte } from './omml';
 import { couleurDrawingML, lireThème, type ThèmeOffice } from './ooxml/couleurs';
+import { lireGraphique } from './ooxml/graphique';
 import { PaquetOoxml } from './ooxml/paquet';
 import { attr, attrNombre, descendants, enfants, estOui, premier } from './xml';
 
@@ -314,6 +316,14 @@ function lireDessin(dessin: Element, ctx: Contexte): EnLigne[] {
     });
   }
   const image = descendants(dessin, 'blip')[0];
+  const lienDuGraphique = ctx.paquet.relations(ctx.chemin).get(attr(descendants(dessin, 'chart')[0], 'id') ?? '');
+  const lu = lienDuGraphique && !lienDuGraphique.externe ? lireGraphique(ctx.paquet.racine(lienDuGraphique.cible), ctx.thème) : null;
+  const graphique = lu && nettoyerGraphique(lu.graphique);
+  if (graphique) {
+    const [width, height] = [largeur || 480, hauteur || 288];
+    const place = habillageDe(cadre, ctx.largeurUtile);
+    return [{ type: 'image', attrs: { src: graphiqueEnAdresse(graphique, width, height), alt: attr(premier(cadre, 'docPr'), 'descr') || graphique.titre || '', width, height, ...(place ? { habillage: place } : {}), graphique } }];
+  }
   if (!image) {
     if (descendants(dessin, 'chart').length || descendants(dessin, 'wsp').length || descendants(dessin, 'relIds').length) ctx.objets = true;
     return [];

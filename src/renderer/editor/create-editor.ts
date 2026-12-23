@@ -10,7 +10,7 @@ import { Recherche } from './search';
 export const EMPTY_DOC: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] };
 export const IMAGE_MAX_BYTES = 15 * 1024 * 1024;
 
-const TYPES_IMAGE = /^image\/(png|jpeg|gif|webp|bmp)$/;
+const TYPES_IMAGE = /^image\/(png|jpeg|gif|webp|bmp|svg\+xml)$/;
 
 export function lireEnAdresse(fichier: File): Promise<string> {
   return new Promise((résoudre, rejeter) => {

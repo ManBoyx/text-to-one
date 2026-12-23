@@ -8,12 +8,16 @@ import {
 } from 'docx';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { dataUrlToBytes, readImageSize } from './images';
+import { nettoyerGraphique, type Graphique } from '../shared/graphiques';
 import { genreDeAdresse } from '../shared/media';
 import { estVide, nettoyerCommentaires, nettoyerPage, type Bande, type Commentaire, type MiseEnPage } from '../shared/mise-en-page';
 import { STYLES, listeDesStyles, miseEnForme, nettoyerStyles, type MiseEnFormeDeStyle, type StylesDuDocument } from '../shared/styles-texte';
 import { LÉGENDE, ancreDuLien, nomDAncre } from '../shared/renvois';
 import { entréesDuSommaire } from '../shared/toc';
 import { formuleEnWord } from './math-docx';
+import { classeurDeGraphique } from './ooxml/classeur-graphique';
+import { TYPE_PARTIE_GRAPHIQUE, écrireGraphique } from './ooxml/graphique';
+import { NS_RELATIONS } from './ooxml/paquet';
 import { échapper } from './xml';
 
 type Noeud = JSONContent;
@@ -57,6 +61,7 @@ const FAMILLES_GÉNÉRIQUES: Record<string, string> = { 'sans-serif': 'Arial', s
 class Contexte {
   private compteur = 0;
   readonly notes: string[] = [];
+  readonly graphiques: Graphique[] = [];
   readonly page: MiseEnPage;
   readonly styles: StylesDuDocument;
   readonly commentaires: Record<string, Commentaire>;
@@ -188,12 +193,15 @@ function segmentDeTexte(texte: string, options: IRunOptions): TextRun {
   return new TextRun({ ...options, children: morceaux.flatMap((m, i) => (i === 0 ? [m] : [new Tab(), m])) });
 }
 
+const POINT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 function imageWord(noeud: Noeud, ctx: Contexte): EnLigne {
   const LARGEUR_MAX_IMAGE = Math.max(50, Math.round(ctx.largeurUtile));
-  const décodée = dataUrlToBytes(String(noeud.attrs?.src ?? ''));
+  const graphique = nettoyerGraphique(noeud.attrs?.graphique);
+  // L'image d'un graphique ne fait que tenir sa place : le vrai graphique la remplace à la fin.
+  const décodée = dataUrlToBytes(graphique ? POINT : String(noeud.attrs?.src ?? ''));
   const type = décodée ? TYPES_IMAGE[décodée.mime] : undefined;
   if (!décodée || !type) return new TextRun('[image non prise en charge]');
-  const naturelle = readImageSize(décodée.bytes) ?? { width: 300, height: 200 };
+  const naturelle = (graphique ? { width: 480, height: 288 } : readImageSize(décodée.bytes)) ?? { width: 300, height: 200 };
   let largeur = Number(noeud.attrs?.width) || naturelle.width;
   let hauteur = Number(noeud.attrs?.height) || Math.round((largeur * naturelle.height) / naturelle.width);
   if (largeur > LARGEUR_MAX_IMAGE) {
@@ -215,7 +223,7 @@ function imageWord(noeud: Noeud, ctx: Contexte): EnLigne {
       : {}),
     data: décodée.bytes,
     transformation: { width: largeur, height: hauteur },
-    altText: { name: 'image', description: String(noeud.attrs?.alt ?? ''), title: '' },
+    altText: { name: graphique ? `Graphique ${ctx.graphiques.push(graphique)}` : 'image', description: String(noeud.attrs?.alt ?? ''), title: '' },
   });
 }
 
@@ -569,6 +577,34 @@ function ajouterFiligrane(octets: Uint8Array, texte: string): Uint8Array {
   return zipSync(fichiers, { level: 6 });
 }
 
+/** Les graphiques ont été écrits comme des images : ils deviennent de vrais graphiques de Word, avec leurs données. */
+function poserGraphiques(octets: Uint8Array, graphiques: Graphique[]): Uint8Array {
+  const fichiers: Record<string, Uint8Array> = unzipSync(octets);
+  const [DOC, LIENS, TYPES] = ['word/document.xml', 'word/_rels/document.xml.rels', '[Content_Types].xml'];
+  let [doc, liens, types] = [DOC, LIENS, TYPES].map((f) => strFromU8(fichiers[f]));
+  graphiques.forEach((g, i) => {
+    const n = i + 1;
+    const [id, partie] = [`rIdGraphique${n}`, `chart${n}.xml`];
+    let image = '';
+    doc = doc.replace(new RegExp(`(<wp:docPr\\b[^>]*\\bname="Graphique ${n}"(?:(?!</w:drawing>)[\\s\\S])*?<a:graphic\\b[^>]*>)([\\s\\S]*?)(</a:graphic>)`), (_tout, avant: string, dessin: string, après: string) => {
+      image = /r:embed="([^"]+)"/.exec(dessin)?.[1] ?? '';
+      return `${avant}<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="${NS_RELATIONS}" r:id="${id}"/></a:graphicData>${après}`;
+    });
+    if (!image) return;
+    // L'image qui le représentait ne sert plus.
+    if (!doc.includes(`"${image}"`)) liens = liens.replace(new RegExp(`<Relationship\\b[^>]*\\bId="${image}"[^>]*/>`), (lien) => { delete fichiers[`word/${/Target="([^"]+)"/.exec(lien)?.[1]}`]; return ''; });
+    const { octets: classeur, refs } = classeurDeGraphique(g);
+    fichiers[`word/embeddings/Classeur${n}.xlsx`] = classeur;
+    fichiers[`word/charts/${partie}`] = strToU8(écrireGraphique(g, refs).replace('</c:chartSpace>', '<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData></c:chartSpace>'));
+    fichiers[`word/charts/_rels/${partie}.rels`] = strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${NS_RELATIONS}/package" Target="../embeddings/Classeur${n}.xlsx"/></Relationships>`);
+    liens = liens.replace('</Relationships>', `<Relationship Id="${id}" Type="${NS_RELATIONS}/chart" Target="charts/${partie}"/></Relationships>`);
+    types = types.replace('</Types>', `<Override PartName="/word/charts/${partie}" ContentType="${TYPE_PARTIE_GRAPHIQUE}"/></Types>`);
+  });
+  if (!/Extension="xlsx"/.test(types)) types = types.replace(/(<Types\b[^>]*>)/, '$1<Default Extension="xlsx" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"/>');
+  [fichiers[DOC], fichiers[LIENS], fichiers[TYPES]] = [doc, liens, types].map((t) => strToU8(t));
+  return zipSync(fichiers, { level: 6 });
+}
+
 /** Produit un fichier .docx avec sa mise en page, ses styles, ses notes, ses commentaires et ses modifications suivies. */
 export async function exportDocx(doc: Noeud, titre = ''): Promise<Uint8Array> {
   const ctx = new Contexte(doc);
@@ -621,6 +657,7 @@ export async function exportDocx(doc: Noeud, titre = ''): Promise<Uint8Array> {
     ...(doc.attrs?.suivi === true ? { features: { trackRevisions: true } } : {}),
     sections: enSections,
   });
-  const octets = new Uint8Array(await Packer.toArrayBuffer(document));
+  let octets: Uint8Array = new Uint8Array(await Packer.toArrayBuffer(document));
+  if (ctx.graphiques.length) octets = poserGraphiques(octets, ctx.graphiques);
   return page.filigrane ? ajouterFiligrane(octets, page.filigrane) : octets;
 }

@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
+import { graphiqueEnAdresse, nettoyerGraphique } from '../shared/graphiques';
 import { nomDAncre } from '../shared/renvois';
 import { formuleValide } from '../shared/math';
 import { bandeVide, nettoyerPage, pageParDéfaut, type Bande, type Commentaire, type MiseEnPage } from '../shared/mise-en-page';
@@ -6,6 +7,7 @@ import { miseEnForme, type MiseEnFormeDeStyle, type StylesDuDocument } from '../
 import { FormatError } from './errors';
 import { adresseSûre, enDocument, formeDePuce, fusionnerTextes, imagesIgnorées } from './listes';
 import { mathMLEnLatex } from './mathml';
+import { lireGraphiqueOdf } from './odf/graphique';
 import { enPixels, enPoints, ouvrirOdf, type DocumentOdf } from './odf/paquet';
 import { attr, attrNombre, descendants, enfants, premier } from './xml';
 
@@ -283,6 +285,11 @@ class Lecture {
         const nôtre = premier(e, 'desc')?.textContent ?? '';
         const latex = nôtre && formuleValide(nôtre) ? nôtre : mathMLEnLatex(formule);
         return formuleValide(latex) ? [{ type: 'mathInline', attrs: { latex } }] : [{ type: 'text', text: formule.textContent ?? '' }].filter((t) => t.text);
+      }
+      const graphique = nettoyerGraphique(lireGraphiqueOdf(racine ?? null)?.graphique);
+      if (graphique?.séries.length) {
+        const [width, height] = [largeur || 480, hauteur || 288];
+        return [{ type: 'image', attrs: { src: graphiqueEnAdresse(graphique, width, height), alt: premier(e, 'desc')?.textContent || graphique.titre || '', width, height, ...(habillage ? { habillage } : {}), graphique } }];
       }
     }
     const zone = premier(e, 'text-box') ?? (e.localName !== 'frame' && descendants(e, 'p').some((p) => p.textContent?.trim()) ? e : undefined);

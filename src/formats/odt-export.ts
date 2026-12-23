@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
 import { formuleEnMathML } from '../shared/math';
+import { nettoyerGraphique } from '../shared/graphiques';
 import { genreDeAdresse } from '../shared/media';
 import { estVide, nettoyerCommentaires, nettoyerPage, type Bande, type Commentaire, type MiseEnPage } from '../shared/mise-en-page';
 import { listeDesStyles, miseEnForme, nettoyerStyles, type MiseEnFormeDeStyle, type StylesDuDocument } from '../shared/styles-texte';
@@ -7,7 +8,8 @@ import { LÉGENDE, nomDAncre } from '../shared/renvois';
 import { entréesDuSommaire } from '../shared/toc';
 import { couleurEnHex, demiPoints } from './docx-export';
 import { dataUrlToBytes, readImageSize } from './images';
-import { ConstructeurOdf, TYPES_ODF, enCm } from './odf/paquet';
+import { écrireGraphiqueOdf } from './odf/graphique';
+import { ConstructeurOdf, ESPACES_ODF, TYPES_ODF, enCm } from './odf/paquet';
 import { échapper } from './xml';
 
 type Noeud = JSONContent;
@@ -200,7 +202,15 @@ class Écriture {
     const style = this.auto('graphic', 'fr', habillage
       ? `<style:graphic-properties style:wrap="${habillage === 'centre' ? 'none' : 'parallel'}" style:horizontal-pos="${position}" style:horizontal-rel="paragraph" style:vertical-pos="top" style:vertical-rel="paragraph" fo:margin-left="${habillage === 'droite' ? '0.32cm' : '0cm'}" fo:margin-right="${habillage === 'gauche' ? '0.32cm' : '0cm'}" fo:margin-bottom="0.16cm"/>`
       : '<style:graphic-properties style:vertical-pos="top" style:vertical-rel="baseline"/>', 'Graphics');
-    return `<draw:frame draw:style-name="${style}" draw:name="Image${++this.objets}" text:anchor-type="${habillage ? 'paragraph' : 'as-char'}" svg:width="${enCm(l)}" svg:height="${enCm(h)}"><draw:image xlink:href="${adresse}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${n.attrs?.alt ? `<svg:desc>${échapper(n.attrs.alt)}</svg:desc>` : ''}</draw:frame>`;
+    const graphique = nettoyerGraphique(n.attrs?.graphique);
+    let objet = '';
+    if (graphique) {
+      const chemin = `Object ${this.objets + 1}`;
+      this.paquet.ajouter(`${chemin}/`, new Uint8Array(), 'application/vnd.oasis.opendocument.chart');
+      this.paquet.ajouter(`${chemin}/content.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<office:document-content ${ESPACES_ODF} office:version="1.3">${écrireGraphiqueOdf(graphique, l, h)}</office:document-content>`, 'text/xml');
+      objet = `<draw:object xlink:href="./${chemin}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`;
+    }
+    return `<draw:frame draw:style-name="${style}" draw:name="${objet ? 'Graphique' : 'Image'}${++this.objets}" text:anchor-type="${habillage ? 'paragraph' : 'as-char'}" svg:width="${enCm(l)}" svg:height="${enCm(h)}">${objet}<draw:image xlink:href="${adresse}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>${n.attrs?.alt ? `<svg:desc>${échapper(n.attrs.alt)}</svg:desc>` : ''}</draw:frame>`;
   }
 
   /** Une formule est un petit document à part (« objet »), en MathML ; LibreOffice la rouvre dans son éditeur. */

@@ -22,7 +22,7 @@ export function choisirImage(notify: (notice: Notice) => void): Promise<string |
   return new Promise((résoudre) => {
     const champ = document.createElement('input');
     champ.type = 'file';
-    champ.accept = 'image/png,image/jpeg,image/gif,image/webp,image/bmp';
+    champ.accept = 'image/png,image/jpeg,image/gif,image/webp,image/bmp,image/svg+xml';
     champ.hidden = true;
     const finir = (valeur: string | null) => {
       champ.remove();
