@@ -142,7 +142,7 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
   });
   const recherche = créerRecherche(a);
   const format = créerVoletFormat(a);
-  const animations = créerVoletAnimations(a);
+  const animations = créerVoletAnimations(a, () => cadre?.ruban.onglet === 'animations');
   const règles = créerRègles(a);
   scène.element.addEventListener('zoom', () => { règles.actualiser(); animations.actualiser(); });
   scène.element.addEventListener('scroll', () => règles.actualiser(), { passive: true });
@@ -339,6 +339,7 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
   });
   cadre = barre;
   barre.element.querySelector('[data-action="format:painter"]')?.addEventListener('dblclick', () => { if (!scène.pinceauActif) scène.prendreAspect(true); });
+  barre.ruban.element.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('.rb-onglet')) actualiserOutils(); });
   brancherClicDroit(a, outils, vignettes.element, scène.element);
 
   // ----- Actions

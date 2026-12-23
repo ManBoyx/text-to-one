@@ -240,8 +240,13 @@ export function présenter(a: Atelier, départ: number, options: { présentateur
     e.stopPropagation();
     // Les touches d'un lecteur (espace, flèches) sont à lui ; seule Échap quitte toujours le diaporama.
     if ((e.target as HTMLElement).closest?.('audio, video') && e.key !== 'Escape') return;
-    if (e.ctrlKey || e.altKey || e.metaKey) return;
     const t = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (e.ctrlKey || e.altKey || e.metaKey) {
+      // Les raccourcis de PowerPoint : Ctrl+P stylo, Ctrl+L pointeur, Ctrl+I surligneur, Ctrl+E gomme, Ctrl+A flèche.
+      const choix = ({ p: 'stylo', l: 'laser', i: 'surligneur', e: 'gomme' } as const)[t as 'p'];
+      if (e.ctrlKey && (choix || t === 'a')) { e.preventDefault(); if (choix ? outil !== choix : outil !== 'aucun') prendre(choix ?? outil); }
+      return;
+    }
     if (/^\d$/.test(t)) { nombre = (nombre + t).slice(-4); return; }
     const n = Number(nombre);
     nombre = '';

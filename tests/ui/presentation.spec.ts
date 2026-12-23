@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { nouvelleDiapo, présentationParDéfaut, type SlidesDoc } from '../../src/formats/slides/model';
+import type { SlidesDoc } from '../../src/formats/slides/model';
+import { documentVide, nouvelleDiapo } from '../../src/formats/slides/themes';
 import { packSlides } from '../../src/formats/slides/ttp';
 import { PNG_1PX } from '../formats/sample-doc';
 import { envoyerMenu, installerFauxPont, journal, choisirDansListe, choisirCouleur, ongletDuRuban, cliquer } from './fake-bridge';
@@ -62,11 +63,11 @@ test.describe('présentations', () => {
   test('modifie le texte sur place : double-clic, Entrée, Échap', async ({ page }) => {
     await ouvrirPrésentation(page);
     await objet(page, 0).dblclick();
-    await expect(objet(page, 0)).toHaveAttribute('contenteditable', 'plaintext-only');
+    await expect(objet(page, 0).locator('.txt-corps')).toHaveAttribute('contenteditable', 'true');
     await page.keyboard.press('Control+a');
     await page.keyboard.type('Mon nouveau titre');
     await page.keyboard.press('Escape');
-    await expect(objet(page, 0)).toHaveAttribute('contenteditable', 'false');
+    await expect(page.locator('.stage-canvas [contenteditable="true"]')).toHaveCount(0);
     await expect(objet(page, 0)).toHaveText('Mon nouveau titre');
     await expect(page.locator('.thumb .obj-text').first()).toHaveText('Mon nouveau titre');
     await expect.poll(async () => (await journal(page)).états.at(-1)?.dirty).toBe(true);
@@ -87,7 +88,7 @@ test.describe('présentations', () => {
     await cliquer(page, '[data-action="slides:insert-ellipse"]');
     await cliquer(page, '[data-action="slides:insert-text"]');
     await expect(objets(page)).toHaveCount(5);
-    const texte = objet(page, 4);
+    const texte = objet(page, 4).locator('.par span').first();
     await expect(texte).toHaveText('Texte');
     await cliquer(page, '[data-action="format:bold"]');
     await expect(texte).toHaveCSS('font-weight', '700');
@@ -96,22 +97,22 @@ test.describe('présentations', () => {
     await cliquer(page, '[data-action="format:underline"]');
     await expect(texte).toHaveCSS('text-decoration-line', 'underline');
     await cliquer(page, '[data-action="format:align-center"]');
-    await expect(texte).toHaveCSS('text-align', 'center');
+    await expect(objet(page, 4).locator('.par')).toHaveCSS('text-align', 'center');
     await choisirDansListe(page, '.sl-size', '48');
-    await expect(texte).toHaveCSS('font-size', '48px');
+    await expect(texte).toHaveCSS('font-size', '64px'); // 48 points
     await choisirCouleur(page, '.tb-text-color', '#e03131');
     await expect(texte).toHaveCSS('color', 'rgb(224, 49, 49)');
 
     await objet(page, 2).click({ position: { x: 25, y: 10 } }); // près du coin du rectangle : hors du texte, de l'ellipse et des poignées
     await choisirCouleur(page, '.tb-fill-color', '#2f9e44');
-    await expect(objet(page, 2)).toHaveCSS('background-color', 'rgb(47, 158, 68)');
+    await expect(objet(page, 2).locator('path').first()).toHaveCSS('fill', 'rgb(47, 158, 68)');
     await choisirCouleur(page, '.tb-stroke-color', '#000000');
-    await expect(objet(page, 2)).toHaveCSS('border-top-width', '2px');
-    await expect(objet(page, 3)).toHaveCSS('border-radius', '50%');
+    await expect(objet(page, 2).locator('path').nth(1)).toHaveCSS('stroke', 'rgb(0, 0, 0)');
+    await expect(objet(page, 3).locator('path').first()).toHaveAttribute('d', /C/);
 
     await objet(page, 2).click({ position: { x: 25, y: 10 } });
     await cliquer(page, '[data-action="slides:bring-front"]');
-    await expect(objet(page, 4)).toHaveCSS('background-color', 'rgb(47, 158, 68)');
+    await expect(objet(page, 4).locator('path').first()).toHaveCSS('fill', 'rgb(47, 158, 68)');
     await cliquer(page, '[data-action="slides:duplicate-object"]');
     await expect(objets(page)).toHaveCount(6);
     await cliquer(page, '[data-action="slides:delete-object"]');
@@ -198,6 +199,8 @@ test.describe('présentations', () => {
     await expect(page.locator('.present-count')).toHaveText('2 / 2');
     await page.keyboard.press('Escape');
     await expect(page.locator('.present')).toHaveCount(0);
+    await expect(page.locator('.thumb.is-current')).toHaveAttribute('data-index', '1'); // on revient où l'on s'est arrêté
+    await page.locator('.thumb').first().click();
     await envoyerMenu(page, 'slides:present');
     await page.locator('.present').click();
     await page.locator('.present').click();
@@ -220,6 +223,7 @@ test.describe('présentations', () => {
 
   test('ouvre une présentation .ttp avec ses images', async ({ page }) => {
     const doc: SlidesDoc = {
+      ...documentVide(),
       slides: [
         { ...nouvelleDiapo('blank'), id: 's1', background: '#ffffff', objects: [{ id: 'i1', type: 'image', x: 10, y: 10, w: 100, h: 100, src: PNG_1PX, alt: 'un pixel' }] },
         nouvelleDiapo('content'),
@@ -249,6 +253,5 @@ test.describe('présentations', () => {
     const cadre = (await page.locator('.stage-frame').boundingBox())!;
     expect(cadre.x).toBeGreaterThanOrEqual(scène.x - 1);
     expect(cadre.x + cadre.width).toBeLessThanOrEqual(scène.x + scène.width + 1);
-    void présentationParDéfaut;
   });
 });

@@ -156,15 +156,16 @@ export function tracésDe(o: Pick<ShapeObject, 'shape' | 'adj' | 'path' | 'w' | 
   return o.path ? o.path.parts.map((p) => ({ ...p, d: étirer(p.d, o.w / o.path!.w, o.h / o.path!.h) })) : tracerForme(o.shape, o.w, o.h, o.adj);
 }
 
-function dessinDeForme(o: ShapeObject, thème: Thème): SVGElement {
+function dessinDeForme(o: ShapeObject, thème: Thème, saisissable = false): SVGElement {
   const defs = svg('defs', {});
   const g = svg('g', o.flipH || o.flipV ? { transform: `translate(${o.flipH ? r2(o.w) : 0} ${o.flipV ? r2(o.h) : 0}) scale(${o.flipH ? -1 : 1} ${o.flipV ? -1 : 1})` } : {});
   const trait = o.stroke && o.stroke.width > 0 ? o.stroke : null;
   for (const t of tracésDe(o)) {
     if (t.fond !== false && o.fill) g.append(svg('path', { d: t.d, 'fill-rule': 'evenodd', ...peinture(o.fill, o.w, o.h, thème, defs, t.ton ?? 0) }));
     if (t.trait !== false && trait) g.append(...(/Z\s*$/.test(t.d) ? [svg('path', { d: t.d, fill: 'none', ...attributsDeTrait(trait, thème) })] : ligneAvecBouts(t.d, trait, thème)));
+    // Un trait fin s'attrape à quelques pixels près.
+    if (saisissable && !o.fill && t.trait !== false) g.append(svg('path', { d: t.d, class: 'prise', fill: 'none', stroke: 'transparent', 'stroke-width': Math.max(14, (trait?.width ?? 0) + 6) }));
   }
-  // Une forme sans fond ni contour reste cliquable là où elle est.
   return svg('svg', { class: 'obj-forme', width: r2(Math.max(1, o.w)), height: r2(Math.max(1, o.h)), 'aria-hidden': 'true' }, defs.childNodes.length ? defs : null, g);
 }
 
@@ -353,10 +354,10 @@ export function rendreObjet(o: SlideObject, c: Contexte): HTMLElement {
   let élément: HTMLElement;
   switch (o.type) {
     case 'shape': {
-      élément = el('div', `obj ${o.textBox ? 'obj-text' : 'obj-shape'}${estLigne(o.shape) && !o.path ? ' obj-ligne' : ''}`);
+      élément = el('div', `obj ${o.textBox || o.ph || (!o.fill && !o.stroke) ? 'obj-text' : 'obj-shape'}${estLigne(o.shape) && !o.path ? ' obj-ligne' : ''}`);
       const place = o.ph ? placeDe(dispositionDe(c.doc, c.diapo.layout), o) : undefined;
       const peint = { ...o, fill: o.fill ?? place?.fill ?? null, stroke: o.stroke ?? place?.stroke ?? null };
-      if (peint.fill || peint.stroke) élément.append(dessinDeForme(peint, c.doc.theme));
+      if (peint.fill || peint.stroke) élément.append(dessinDeForme(peint, c.doc.theme, c.mode === 'édition'));
       if (o.text) {
         const origine = origineDe(c.doc, c.diapo, o);
         élément.append(cadreDeTexte(o, o.text, c, origine));

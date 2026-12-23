@@ -248,7 +248,12 @@ export class Scène {
 
   private surPointeur(e: PointerEvent): void {
     const cible = e.target as HTMLElement;
-    if (this.édition?.éditeur.vue.dom.contains(cible)) return; // on place le curseur dans le texte
+    if (this.édition?.éditeur.vue.dom.contains(cible)) {
+      // On place le curseur dans le texte ; dans un tableau, tirer jusqu'à une autre cellule choisit les cellules.
+      const { id, cellule } = this.édition;
+      if (cellule && e.button === 0) this.suivre(e, (m) => this.étendreCellules(id, cellule, m), () => undefined);
+      return;
+    }
     if (e.button === 2) {
       const id = this.objetSous(cible);
       const dansCellule = this.plage && cible.closest('td.est-choisie');
@@ -720,20 +725,27 @@ export class Scène {
   // ---------- Tableaux ----------
 
   private choisirCellules(e: PointerEvent, o: TableObject, td: HTMLElement, enSaisie: boolean): void {
-    const de = [Number(td.dataset.r), Number(td.dataset.c)];
+    const de: [number, number] = [Number(td.dataset.r), Number(td.dataset.c)];
     // Le bord droit d'une cellule (ou son bas) sert à changer la largeur de la colonne (ou la hauteur de la rangée).
     const b = td.getBoundingClientRect();
     if (b.right - e.clientX < 5) return this.étirerTableau(e, o, 'c', de[1] + (Number((td as HTMLTableCellElement).colSpan) || 1) - 1);
     if (b.bottom - e.clientY < 5) return this.étirerTableau(e, o, 'r', de[0] + (Number((td as HTMLTableCellElement).rowSpan) || 1) - 1);
     if (this.plage) { this.plage = null; this.dessinerSurcouche(); }
-    this.suivre(e, (m) => {
-      const sous = (document.elementFromPoint(m.clientX, m.clientY) as HTMLElement | null)?.closest<HTMLElement>('td');
-      if (!sous || !this.élément(o.id)?.contains(sous)) return;
-      const à = [Number(sous.dataset.r), Number(sous.dataset.c)];
-      this.plage = this.étendreAuxFusions(o, { r0: Math.min(de[0], à[0]), r1: Math.max(de[0], à[0]), c0: Math.min(de[1], à[1]), c1: Math.max(de[1], à[1]) });
-      this.montrerCellules();
-      this.r.surSélection();
-    }, (bougé) => { if (!bougé) this.commencerSaisieDeCellule(o, de[0], de[1], enSaisie || !e.shiftKey ? { x: e.clientX, y: e.clientY } : 'fin'); });
+    this.suivre(e, (m) => this.étendreCellules(o.id, de, m), (bougé) => { if (!bougé) this.commencerSaisieDeCellule(o, de[0], de[1], enSaisie || !e.shiftKey ? { x: e.clientX, y: e.clientY } : 'fin'); });
+  }
+  private étendreCellules(id: string, de: [number, number], m: PointerEvent): void {
+    const o = trouver(this.diapo.objects, id);
+    const sous = (document.elementFromPoint(m.clientX, m.clientY) as HTMLElement | null)?.closest<HTMLElement>('td');
+    if (o?.type !== 'table' || !sous || !this.élément(id)?.contains(sous)) return;
+    const à = [Number(sous.dataset.r), Number(sous.dataset.c)];
+    if (this.édition) {
+      if (à[0] === de[0] && à[1] === de[1]) return; // encore dans la cellule : c'est son texte qu'on choisit
+      this.terminerSaisie();
+      window.getSelection()?.removeAllRanges();
+    }
+    this.plage = this.étendreAuxFusions(o, { r0: Math.min(de[0], à[0]), r1: Math.max(de[0], à[0]), c0: Math.min(de[1], à[1]), c1: Math.max(de[1], à[1]) });
+    this.montrerCellules();
+    this.r.surSélection();
   }
   private étendreAuxFusions(o: TableObject, p: PlageDeCellules): PlageDeCellules {
     for (let change = true; change; ) {
@@ -852,7 +864,11 @@ export class Scène {
     const e = this.édition;
     if (!e) return;
     this.édition = null;
+    // Le clavier revient à la scène, sauf s'il est déjà ailleurs (un champ, une fenêtre).
+    const actif = document.activeElement;
+    const rendre = !actif || actif === document.body || e.éditeur.vue.dom.contains(actif);
     e.éditeur.détruire();
+    if (rendre) this.element.focus({ preventScroll: true });
     const o = trouver(this.diapo.objects, e.id);
     if (!o) return;
     const change = JSON.stringify(o.type === 'table' ? o.rows : o.type === 'shape' ? (o.text ?? null) : null) !== e.avant;
@@ -931,10 +947,15 @@ export class Scène {
   }
   /** Applique un changement à chaque objet choisi. */
   modifier(f: (o: SlideObject) => void, ajuster = false): void {
+    const cellule = this.édition?.cellule;
     this.terminerSaisie();
     const s = this.sélection();
     if (!s.length) return;
+    // La cellule où l'on écrivait reste choisie : l'action suivante la vise encore.
+    if (cellule) this.plage = { r0: cellule[0], c0: cellule[1], r1: cellule[0], c1: cellule[1] };
     s.forEach(f);
+    const [t, p] = [s[0], this.plage];
+    if (p && t.type === 'table') { const [r, c] = [t.rows.length - 1, t.cols.length - 1]; this.plage = { r0: Math.min(p.r0, r), r1: Math.min(p.r1, r), c0: Math.min(p.c0, c), c1: Math.min(p.c1, c) }; }
     this.dessiner();
     if (ajuster) s.forEach((o) => this.ajusterTexte(o));
     this.valider();
@@ -1174,7 +1195,7 @@ export class Scène {
   // ---------- Clavier ----------
 
   private surTouche(e: KeyboardEvent): void {
-    if (this.édition || (e.target as HTMLElement).closest('input, textarea, select')) return;
+    if (e.defaultPrevented || this.édition || (e.target as HTMLElement).closest('input, textarea, select')) return;
     const ctrl = e.ctrlKey || e.metaKey;
     const pas = e.shiftKey ? 10 : 1;
     const flèche = { ArrowLeft: [-pas, 0], ArrowRight: [pas, 0], ArrowUp: [0, -pas], ArrowDown: [0, pas] }[e.key];

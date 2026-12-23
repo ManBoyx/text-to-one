@@ -27,6 +27,7 @@ export class Vignettes {
   private readonly observateur: IntersectionObserver | null;
   private clés = new WeakMap<HTMLElement, string>();
   private communs = '';
+  private readonly titres = new Map<string, { clé: string; e: HTMLElement }>();
   private ancre = 0;
   taille = LARGEUR;
 
@@ -42,7 +43,8 @@ export class Vignettes {
     e.addEventListener('pointerdown', (p) => this.surPointeur(p));
     e.addEventListener('keydown', (k) => this.surTouche(k));
     e.addEventListener('dblclick', (d) => {
-      const b = (d.target as HTMLElement).closest<HTMLElement>('.thumb');
+      // La cible de l'évènement est le panneau (il retient la souris) : on cherche ce qui est vraiment dessous.
+      const b = document.elementFromPoint(d.clientX, d.clientY)?.closest<HTMLElement>('.thumb');
       if (b) this.r.ouvrir(Number(b.dataset.index));
       else if (!(d.target as HTMLElement).closest('.sl-section')) this.r.ajouter(this.a.doc.slides.length - 1);
     });
@@ -62,7 +64,11 @@ export class Vignettes {
     doc.slides.forEach((d, i) => {
       if (d.section !== undefined) {
         repliée = this.repliées.has(d.id);
-        contenu.push(this.titreDeSection(i, d.section, d.id, repliée));
+        // Un titre inchangé garde son élément : le remplacer entre deux clics ferait perdre le double-clic.
+        const clé = `${i} ${repliée} ${d.section}`;
+        let t = this.titres.get(d.id);
+        if (t?.clé !== clé) this.titres.set(d.id, (t = { clé, e: this.titreDeSection(i, d.section, d.id, repliée) }));
+        contenu.push(t.e);
       }
       const v = this.cartes.get(d.id) ?? this.créer(d.id);
       vues.add(d.id);

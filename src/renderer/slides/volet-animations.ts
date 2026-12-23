@@ -69,7 +69,8 @@ function poserAperçu(a: Atelier, contenu: HTMLElement): void {
 }
 
 /** Le volet « Animations » : l'ordre, le départ et la durée de chaque effet. */
-export function créerVoletAnimations(a: Atelier): VoletAnimations {
+/** Les numéros d'ordre se voient sur la diapositive quand le volet ou l'onglet Animations est ouvert. */
+export function créerVoletAnimations(a: Atelier, ongletOuvert: () => boolean): VoletAnimations {
   const volet = créerVolet({ titre: 'Animations', classe: 'volet-animations', surOuverture: () => actualiser(), surFermeture: () => { actualiser(); a.scène.element.focus(); } });
   let choisie: string | null = null;
 
@@ -119,7 +120,7 @@ export function créerVoletAnimations(a: Atelier): VoletAnimations {
 
   const badges = (): void => {
     for (const x of a.scène.toile.querySelectorAll('.anim-badge')) x.remove();
-    if (!volet.ouvert) return;
+    if (!volet.ouvert && !ongletOuvert()) return;
     let clic = 0;
     const parObjet = new Map<string, number[]>();
     for (const x of a.diapo.anims ?? []) { if (x.trigger === 'click') clic++; parObjet.set(x.target, [...new Set([...(parObjet.get(x.target) ?? []), clic])]); }

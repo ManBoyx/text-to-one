@@ -367,12 +367,6 @@
 .stage-canvas .obj {
   cursor: move;
 }
-.stage-canvas .obj-ligne {
-  pointer-events: none;
-}
-.stage-canvas .obj-ligne .obj-forme path {
-  pointer-events: stroke;
-}
 .obj-forme {
   position: absolute;
   top: 0;
@@ -450,6 +444,17 @@
   pointer-events: none;
 }
 .obj-group > .obj {
+  pointer-events: auto;
+}
+
+/* Une forme s'attrape sur son dessin ou son texte, pas dans les coins vides de sa boîte. */
+.stage-canvas .obj-shape {
+  pointer-events: none;
+}
+.stage-canvas .obj-shape .obj-forme path {
+  pointer-events: visiblePainted;
+}
+.stage-canvas .obj-shape .txt-corps {
   pointer-events: auto;
 }
 
