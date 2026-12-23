@@ -1,4 +1,4 @@
-import { mixer, toHex, toRgb, type Rgb } from '../../shared/themes';
+import { toHex, toRgb, type Rgb } from '../../shared/themes';
 import { attr, attrNombre, enfants, premier } from '../xml';
 
 /** Les couleurs et polices d'un thème Office : « dk1 », « lt1 », « accent1 »… → « #rrggbb ». */
@@ -33,7 +33,7 @@ export function lireThème(racine: Element | null): ThèmeOffice {
   return { couleurs, policeTitres: police('majorFont'), policeTexte: police('minorFont') };
 }
 
-function versTsl([r, g, b]: Rgb): [number, number, number] {
+export function versTsl([r, g, b]: Rgb): [number, number, number] {
   const [x, y, z] = [r / 255, g / 255, b / 255];
   const max = Math.max(x, y, z);
   const min = Math.min(x, y, z);
@@ -44,7 +44,7 @@ function versTsl([r, g, b]: Rgb): [number, number, number] {
   const t = max === x ? (y - z) / d + (y < z ? 6 : 0) : max === y ? (z - x) / d + 2 : (x - y) / d + 4;
   return [t / 6, s, l];
 }
-function depuisTsl([t, s, l]: [number, number, number]): Rgb {
+export function depuisTsl([t, s, l]: [number, number, number]): Rgb {
   if (!s) return [l * 255, l * 255, l * 255];
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
   const p = 2 * l - q;
@@ -58,6 +58,14 @@ function depuisTsl([t, s, l]: [number, number, number]): Rgb {
   return [canal(t + 1 / 3) * 255, canal(t) * 255, canal(t - 1 / 3) * 255];
 }
 const borner = (v: number): number => Math.max(0, Math.min(1, v));
+
+/** « tint » et « shade » se calculent en lumière linéaire, comme dans Office : `part` est ce qui reste de la couleur. */
+export function mixerLumière(cible: 0 | 1, hex: string, part: number): string {
+  return toHex(toRgb(hex).map((c) => {
+    const l = (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4) * part + cible * (1 - part);
+    return 255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
+  }) as Rgb);
+}
 
 /**
  * Lit une couleur DrawingML : `parent` contient srgbClr, schemeClr, sysClr… avec ses nuances (lumMod, tint, alpha…).
@@ -79,8 +87,8 @@ export function couleurDrawingML(parent: Element | null | undefined, thème: Th�
   for (const m of enfants(e)) {
     const v = (attrNombre(m, 'val') ?? 0) / 100000;
     if (m.localName === 'alpha') alpha = borner(v);
-    else if (m.localName === 'tint') hex = mixer('#ffffff', hex, borner(v));
-    else if (m.localName === 'shade') hex = mixer('#000000', hex, borner(v));
+    else if (m.localName === 'tint') hex = mixerLumière(1, hex, borner(v));
+    else if (m.localName === 'shade') hex = mixerLumière(0, hex, borner(v));
     else if (/^(lum|sat|hue)(Mod|Off)$/.test(m.localName)) {
       const tsl = versTsl(toRgb(hex));
       const i = m.localName.startsWith('hue') ? 0 : m.localName.startsWith('sat') ? 1 : 2;

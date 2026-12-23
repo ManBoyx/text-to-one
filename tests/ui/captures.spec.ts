@@ -1,7 +1,8 @@
 import { test, type Page } from '@playwright/test';
 import { emptySheet, type SheetDoc } from '../../src/formats/sheet/model';
 import { packSheet } from '../../src/formats/sheet/tts';
-import { forme, nouvelleDiapo, zoneDeTexte, type SlidesDoc } from '../../src/formats/slides/model';
+import { corpsDeTexte, forme, type ShapeObject, type SlidesDoc } from '../../src/formats/slides/model';
+import { documentVide, nouvelleDiapo } from '../../src/formats/slides/themes';
 import { packSlides } from '../../src/formats/slides/ttp';
 import { packTto } from '../../src/formats/tto';
 import { sampleDoc } from '../formats/sample-doc';
@@ -24,20 +25,21 @@ const budget: SheetDoc = {
 };
 
 function présentation(): SlidesDoc {
-  const s1 = nouvelleDiapo('title');
-  Object.assign(s1.objects[0], { text: 'Bilan 2025' });
-  Object.assign(s1.objects[1], { text: 'Assemblée générale' });
-  const s2 = nouvelleDiapo('content');
-  Object.assign(s2.objects[0], { text: 'Nos résultats' });
-  Object.assign(s2.objects[1], { text: "• Chiffre d'affaires : +12 %\n• Nouveaux clients : 340\n• Satisfaction : 94 %", w: 520 });
-  const cercle = forme('ellipse', 640, 170, 240, 240);
-  Object.assign(cercle, { fill: '#f59f00', text: '+12 %' });
-  Object.assign(cercle.style, { size: 48, bold: true });
-  s2.objects.push(cercle);
-  const s3 = nouvelleDiapo('blank');
-  s3.background = '#1d2330';
-  s3.objects.push(zoneDeTexte(80, 200, 800, 120, 'Merci !', { size: 80, bold: true, align: 'center', color: '#ffffff' }));
-  return { slides: [s1, s2, s3] };
+  const doc = documentVide('simple');
+  const ajouter = (genre: string, ...textes: string[]) => {
+    const d = nouvelleDiapo(genre, doc);
+    textes.forEach((t, i) => { (d.objects[i] as ShapeObject).text = corpsDeTexte(t); });
+    doc.slides.push(d);
+    return d;
+  };
+  ajouter('title', 'Bilan 2025', 'Assemblée générale');
+  const résultats = ajouter('twoObj', 'Nos résultats', "Chiffre d'affaires : +12 %\nNouveaux clients : 340\nSatisfaction : 94 %");
+  const { x, y, w, h, ph } = résultats.objects[2];
+  résultats.objects[2] = { id: 'graphique', type: 'chart', x, y, w, h, ph, chart: { type: 'colonnes', catégories: ['2022', '2023', '2024', '2025'], séries: [{ nom: 'Clients', valeurs: [180, 230, 290, 340] }], légende: 'aucune', étiquettes: true, grille: true } };
+  const étapes = ajouter('titleOnly', 'La suite');
+  ['Printemps', 'Été', 'Automne'].forEach((nom, i) => { const f = forme('homePlate', 70 + i * 280, 210, 260, 100, nom); f.fill = `accent${i + 1}`; étapes.objects.push(f); });
+  ajouter('secHead', 'Merci !', 'Des questions ?');
+  return doc;
 }
 
 const ouvrir = async (page: Page, nom: string, octets: Uint8Array) => {
@@ -65,7 +67,7 @@ for (const thème of ['light', 'dark'] as const) {
     await ouvrir(page, 'Assemblée.ttp', packSlides(présentation()));
     await page.locator('.stage-canvas .obj').first().waitFor();
     await page.locator('.thumb').nth(1).click();
-    await page.locator('.stage-canvas .obj-shape').click();
+    await page.locator('.stage-canvas .obj-chart').click();
     await page.screenshot({ path: `docs/captures/presentation-${thème}.png` });
   });
 }
