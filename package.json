@@ -28,6 +28,7 @@
   },
   "devDependencies": {
     "@e965/xlsx": "0.20.3",
+    "@noble/hashes": "^2.5.1",
     "@playwright/test": "1.63.0",
     "@tiptap/core": "3.31.3",
     "@tiptap/extension-document": "3.31.3",

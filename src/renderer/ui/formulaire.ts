@@ -17,7 +17,7 @@ export type Valeur = string | number | boolean | null;
 export type Valeurs = Record<string, Valeur>;
 export type Champ = ChampCommun &
   (
-    | { type: 'texte'; valeur?: string; exemple?: string; suggestions?: string[] }
+    | { type: 'texte'; valeur?: string; exemple?: string; suggestions?: string[]; masqué?: boolean }
     | { type: 'zone'; valeur?: string; lignes?: number; exemple?: string }
     | { type: 'nombre'; valeur?: number | null; min?: number; max?: number; pas?: number; unité?: string }
     | { type: 'choix'; valeur?: string; options: [string, string][] }
@@ -105,7 +105,7 @@ export function ouvrirFormulaire(o: OptionsFormulaire): Promise<{ valeurs: Valeu
       switch (c.type) {
         case 'texte': {
           const e = el('input', 'dialog-input');
-          e.type = 'text';
+          e.type = c.masqué ? 'password' : 'text';
           e.value = c.valeur ?? '';
           e.placeholder = c.exemple ?? '';
           e.spellcheck = false;

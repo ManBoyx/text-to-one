@@ -162,6 +162,7 @@ export const fr = {
     exported: (nom: string) => `Exporté : ${nom}`,
     versionOpened: 'Voici la version choisie. Le fichier ne changera que si tu enregistres.',
     lost: (format: string, pertes: string[]) => `Ce format (${format}) ne garde pas : ${pertes.join(', ')}.`,
+    passwordLost: 'la protection par mot de passe',
     imageTooBig: "Cette image dépasse 15 Mo : elle n'a pas été insérée.",
   },
 

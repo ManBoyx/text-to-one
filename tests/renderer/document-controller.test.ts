@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeDocument } from '../../src/formats';
+import { estProtégé } from '../../src/formats/protection';
 import { packTto } from '../../src/formats/tto';
 import { DocumentController, type ChoixDeFormat, type Notice } from '../../src/renderer/document-controller';
 import { changerPréférences } from '../../src/renderer/ui/preferences';
@@ -10,7 +11,8 @@ import { createFakeBridge } from './fake-bridge';
 
 const VIDE: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] };
 
-function préparer(options: { confirmer?: ChoixDeFormat } = {}) {
+function préparer(options: { confirmer?: ChoixDeFormat; mots?: (string | null)[] } = {}) {
+  const questions: { nom: string; refusé: boolean }[] = [];
   const demandes: { kind: SaveKind; pertes: string[] }[] = [];
   const pont = createFakeBridge();
   let contenu: JSONContent = VIDE;
@@ -23,12 +25,16 @@ function préparer(options: { confirmer?: ChoixDeFormat } = {}) {
     },
     notify: (notice) => notices.push(notice),
     newId: () => 'id-test-0001',
+    demanderMotDePasse: async (info) => {
+      questions.push(info);
+      return options.mots?.shift() ?? null;
+    },
     confirmerFormat: async (info) => {
       demandes.push(info);
       return options.confirmer === undefined ? 'garder' : options.confirmer;
     },
   });
-  return { pont, contrôleur, notices, demandes, doc: () => contenu, écrire: (doc: JSONContent) => (contenu = doc) };
+  return { pont, contrôleur, notices, demandes, questions, doc: () => contenu, écrire: (doc: JSONContent) => (contenu = doc) };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -36,7 +42,7 @@ afterEach(() => vi.useRealTimers());
 describe('document neuf', () => {
   it('commence sans titre et non modifié, et le dit à la fenêtre', () => {
     const { contrôleur, pont } = préparer();
-    expect(contrôleur.state).toEqual({ name: 'Document sans titre', dirty: false, path: null, kind: 'tto', saving: false });
+    expect(contrôleur.state).toEqual({ name: 'Document sans titre', dirty: false, path: null, kind: 'tto', saving: false, protégé: false });
     expect(pont.states.at(-1)).toEqual({ id: 'id-test-0001', name: 'Document sans titre', dirty: false, path: null, app: 'text' });
   });
 
@@ -48,6 +54,43 @@ describe('document neuf', () => {
     contrôleur.markDirty();
     expect(contrôleur.state.dirty).toBe(true);
     expect(pont.states.length).toBe(avant + 1);
+  });
+});
+
+describe('mot de passe', () => {
+  it('chiffre le fichier et le brouillon, puis se redemande à l’ouverture', { timeout: 30000 }, async () => {
+    const { contrôleur, pont, écrire } = préparer();
+    écrire(sampleDoc);
+    contrôleur.définirMotDePasse('secret');
+    expect(contrôleur.state).toMatchObject({ protégé: true, dirty: true });
+    await contrôleur.save();
+    const { bytes } = pont.saves[0];
+    expect(await estProtégé(bytes)).toBe(true);
+
+    const autre = préparer({ mots: ['faux', 'secret'] });
+    expect(await autre.contrôleur.open({ path: '/docs/essai.tto', name: 'essai.tto', bytes })).toBe(true);
+    expect(autre.questions).toEqual([{ nom: 'essai.tto', refusé: false }, { nom: 'essai.tto', refusé: true }]);
+    expect(autre.doc()).toEqual(sampleDoc);
+    autre.contrôleur.markDirty();
+    await autre.contrôleur.save();
+    expect(await estProtégé(autre.pont.saves[0].bytes)).toBe(true);
+    autre.contrôleur.définirMotDePasse(null);
+    await autre.contrôleur.save();
+    expect(await estProtégé(autre.pont.saves[1].bytes)).toBe(false);
+
+    const renonce = préparer({ mots: [null] });
+    expect(await renonce.contrôleur.open({ path: '/docs/essai.tto', name: 'essai.tto', bytes })).toBe(false);
+    expect(renonce.notices).toEqual([]);
+  });
+
+  it('prévient quand le format ne sait pas protéger, même s’il avait été accepté', async () => {
+    const { contrôleur, pont, demandes } = préparer();
+    pont.nextPick = { status: 'picked', path: '/docs/a.txt', name: 'a.txt', kind: 'txt' };
+    pont.nextSave = { status: 'saved', path: '/docs/a.txt', name: 'a.txt' };
+    await contrôleur.saveAs(['txt']);
+    contrôleur.définirMotDePasse('secret');
+    await contrôleur.save();
+    expect(demandes[0].pertes).toContain('la protection par mot de passe');
   });
 });
 

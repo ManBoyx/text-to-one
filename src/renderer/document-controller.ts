@@ -5,6 +5,7 @@ import type { Modèle } from '../modeles';
 import type { Bridge, OpenedFile, SaveOutcome } from '../shared/bridge';
 import { KIND_INFO, NATIVE_KIND, SAVE_KINDS, kindForFileName, type AppKind, type SaveKind } from '../shared/kinds';
 import { stripExtension } from '../shared/names';
+import { PROTÉGEABLES, déprotéger, estProtégé, protéger } from '../formats/protection';
 import { fr } from './fr';
 import { préférences } from './ui/preferences';
 
@@ -21,6 +22,8 @@ export interface DocState {
   kind: SaveKind;
   /** Vrai pendant l'écriture du fichier. */
   saving: boolean;
+  /** Vrai si le document s'enregistre chiffré, avec un mot de passe. */
+  protégé: boolean;
 }
 
 /** « garder » le format du fichier malgré ce qui s'y perd, passer au format « propre » de l'application, ou renoncer (null). */
@@ -37,7 +40,12 @@ export interface ControllerDeps<Doc = JSONContent> {
   newId?: () => string;
   /** Demande quoi faire quand le format du fichier ne garde pas tout. Sans réponse possible, on garde le format. */
   confirmerFormat?: (info: { kind: SaveKind; pertes: string[] }) => Promise<ChoixDeFormat>;
+  /** Demande le mot de passe d'un fichier protégé ; null si l'utilisateur renonce. */
+  demanderMotDePasse?: (info: { nom: string; refusé: boolean }) => Promise<string | null>;
 }
+
+/** Excel chiffre avec ce mot de passe connu de tous les classeurs seulement « protégés en écriture » : inutile de le demander. */
+const MOT_DE_PASSE_D_EXCEL = 'VelvetSweatshop';
 
 const messageDe = (erreur: unknown, défaut: string): string => (erreur instanceof Error ? erreur.message : défaut);
 
@@ -58,6 +66,7 @@ export class DocumentController<Doc = JSONContent> {
   private pertesÀLOuverture: string[] = [];
   /** L'utilisateur a accepté d'écrire dans ce format : on ne lui redemande pas. */
   private formatAccepté = false;
+  private motDePasse: string | null = null;
 
   constructor(private readonly deps: ControllerDeps<Doc>) {
     this.id = (deps.newId ?? (() => crypto.randomUUID()))();
@@ -69,7 +78,7 @@ export class DocumentController<Doc = JSONContent> {
   }
 
   get state(): DocState {
-    return { name: this.name, dirty: this.dirty, path: this.path, kind: this.kind, saving: this.saving };
+    return { name: this.name, dirty: this.dirty, path: this.path, kind: this.kind, saving: this.saving, protégé: this.motDePasse !== null };
   }
 
   /** À appeler à chaque modification faite par l'utilisateur. */
@@ -91,8 +100,11 @@ export class DocumentController<Doc = JSONContent> {
 
   async open(fichier: OpenedFile): Promise<boolean> {
     try {
-      const { doc, warnings, native } = await this.codec.decode(fichier.name, fichier.bytes);
+      const ouvert = await this.déverrouiller(fichier.name, fichier.bytes);
+      if (!ouvert) return false;
+      const { doc, warnings, native } = await this.codec.decode(fichier.name, ouvert.octets);
       this.deps.setDoc(doc);
+      this.motDePasse = ouvert.motDePasse;
       // Un format qu'on ne sait pas réécrire (.doc, .pdf…) n'a pas de chemin : Enregistrer proposera un nouveau fichier.
       const kind = native ? this.natif : kindForFileName(fichier.name, this.app);
       this.path = kind ? fichier.path : null;
@@ -111,6 +123,35 @@ export class DocumentController<Doc = JSONContent> {
       this.deps.notify({ kind: 'error', text: message });
       return false;
     }
+  }
+
+  /** Rend le contenu lisible, en demandant le mot de passe s'il en faut un ; null si l'utilisateur renonce. */
+  private async déverrouiller(nom: string, octets: Uint8Array): Promise<{ octets: Uint8Array; motDePasse: string | null } | null> {
+    if (!(await estProtégé(octets))) return { octets, motDePasse: null };
+    for (const connu of [this.motDePasse, MOT_DE_PASSE_D_EXCEL]) {
+      const clair = connu === null ? null : await déprotéger(octets, connu);
+      if (clair) return { octets: clair, motDePasse: connu === MOT_DE_PASSE_D_EXCEL ? null : connu };
+    }
+    const demander = this.deps.demanderMotDePasse ?? (await import('./ui/mot-de-passe')).demanderMotDePasse;
+    for (let refusé = false; ; refusé = true) {
+      const motDePasse = await demander({ nom, refusé });
+      if (motDePasse === null) return null;
+      const clair = await déprotéger(octets, motDePasse);
+      if (clair) return { octets: clair, motDePasse };
+    }
+  }
+
+  /** Choisit le mot de passe des prochains enregistrements, ou le retire (null). */
+  définirMotDePasse(motDePasse: string | null): void {
+    this.motDePasse = motDePasse;
+    this.formatAccepté = false; // un format accepté plus tôt ne sait peut-être pas protéger
+    this.markDirty();
+    this.publier();
+  }
+
+  private async encoder(kind: SaveKind, doc = this.deps.getDoc()): Promise<Uint8Array> {
+    const octets = await this.codec.encode(kind, doc, this.name);
+    return this.motDePasse !== null && PROTÉGEABLES.includes(kind) ? protéger(octets, this.motDePasse) : octets;
   }
 
   /** Un brouillon retrouvé après une fermeture inattendue : modifié, et sans chemin. */
@@ -133,7 +174,9 @@ export class DocumentController<Doc = JSONContent> {
       return false;
     }
     try {
-      this.deps.setDoc((await this.codec.decode(résultat.file.name, résultat.file.bytes)).doc);
+      const ouvert = await this.déverrouiller(résultat.file.name, résultat.file.bytes);
+      if (!ouvert) return false;
+      this.deps.setDoc((await this.codec.decode(résultat.file.name, ouvert.octets)).doc);
     } catch (erreur) {
       this.deps.notify({ kind: 'error', text: messageDe(erreur, fr.errors.openUnknown) });
       return false;
@@ -159,8 +202,13 @@ export class DocumentController<Doc = JSONContent> {
     return true;
   }
 
+  /** Ce que ce format ne garderait pas du document. */
+  private pertesVers(kind: SaveKind): string[] {
+    if (kind === this.natif) return [];
+    return [...(this.codec.pertes?.(kind, this.deps.getDoc()) ?? []), ...(this.motDePasse !== null && !PROTÉGEABLES.includes(kind) ? [fr.notice.passwordLost] : [])];
+  }
   private pertes(): string[] {
-    return this.kind === this.natif ? [] : [...new Set([...this.pertesÀLOuverture, ...(this.codec.pertes?.(this.kind, this.deps.getDoc()) ?? [])])];
+    return this.kind === this.natif ? [] : [...new Set([...this.pertesÀLOuverture, ...this.pertesVers(this.kind)])];
   }
 
   async save(): Promise<boolean> {
@@ -184,7 +232,7 @@ export class DocumentController<Doc = JSONContent> {
       const choix = await this.deps.bridge.pickSavePath({ suggestedName: `${this.name}.${KIND_INFO[proposés[0]].extension}`, kinds: proposés });
       if (choix.status === 'error') this.deps.notify({ kind: 'error', text: fr.errors.save(choix.message) });
       if (choix.status !== 'picked') return false;
-      const pertes = choix.kind === this.natif ? [] : (this.codec.pertes?.(choix.kind, this.deps.getDoc()) ?? []);
+      const pertes = this.pertesVers(choix.kind);
       if (!(await this.écrire(choix.path, choix.kind))) return false;
       this.formatAccepté = true;
       this.pertesÀLOuverture = [];
@@ -201,7 +249,7 @@ export class DocumentController<Doc = JSONContent> {
     this.saving = true;
     this.publier();
     try {
-      const octets = await this.codec.encode(kind, this.deps.getDoc(), this.name);
+      const octets = await this.encoder(kind);
       const résultat = await this.deps.bridge.save({ path: chemin, suggestedName: `${this.name}.${KIND_INFO[kind].extension}`, kind, bytes: octets });
       this.saving = false;
       if (résultat.status !== 'saved') {
@@ -226,8 +274,8 @@ export class DocumentController<Doc = JSONContent> {
 
   async exportAs(kind: SaveKind): Promise<boolean> {
     try {
-      const doc = this.deps.getDoc();
-      const octets = await this.codec.encode(kind, doc, this.name);
+      const pertes = this.pertesVers(kind);
+      const octets = await this.encoder(kind);
       const résultat = await this.deps.bridge.save({
         path: null,
         suggestedName: `${this.name}.${KIND_INFO[kind].extension}`,
@@ -235,8 +283,7 @@ export class DocumentController<Doc = JSONContent> {
         bytes: octets,
       });
       const réussi = this.conclureExport(résultat);
-      const pertes = réussi ? (this.codec.pertes?.(kind, doc) ?? []) : [];
-      if (pertes.length) this.deps.notify({ kind: 'warning', text: fr.notice.lost(KIND_INFO[kind].label, pertes) });
+      if (réussi && pertes.length) this.deps.notify({ kind: 'warning', text: fr.notice.lost(KIND_INFO[kind].label, pertes) });
       return réussi;
     } catch (erreur) {
       this.deps.notify({ kind: 'error', text: fr.errors.export(messageDe(erreur, fr.errors.unknown)) });
@@ -246,7 +293,9 @@ export class DocumentController<Doc = JSONContent> {
 
   async exportPdf(): Promise<boolean> {
     try {
-      return this.conclureExport(await this.deps.bridge.exportPdf(`${this.name}.pdf`));
+      const réussi = this.conclureExport(await this.deps.bridge.exportPdf(`${this.name}.pdf`));
+      if (réussi && this.motDePasse !== null) this.deps.notify({ kind: 'warning', text: fr.notice.lost('PDF', [fr.notice.passwordLost]) });
+      return réussi;
     } catch (erreur) {
       this.deps.notify({ kind: 'error', text: fr.errors.export(messageDe(erreur, fr.errors.unknown)) });
       return false;
@@ -287,7 +336,7 @@ export class DocumentController<Doc = JSONContent> {
 
   private async brouillon(): Promise<void> {
     try {
-      const octets = await this.codec.encode(this.natif, this.deps.getDoc(), this.name);
+      const octets = await this.encoder(this.natif);
       await this.deps.bridge.writeRecovery(this.id, this.name, octets, this.app);
     } catch {
       // Le brouillon n'est qu'un filet de sécurité : on ne dérange pas l'utilisateur s'il échoue.

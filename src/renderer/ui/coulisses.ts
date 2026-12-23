@@ -5,6 +5,7 @@ import type { Bridge } from '../../shared/bridge';
 import { EXPORT_KINDS, KIND_INFO, SAVE_KINDS, type AppKind, type SaveKind } from '../../shared/kinds';
 import type { DocumentController } from '../document-controller';
 import { el, icône } from './dom';
+import { réglerMotDePasse } from './mot-de-passe';
 import { carteVierge, galerieDeModèles, listeDesRécents } from './depart';
 import { changerPréférences, préférences } from './preferences';
 import type { Icône } from './ruban';
@@ -126,7 +127,10 @@ export function ouvrirCoulisses(o: OptionsCoulisses, départ: SectionDesCoulisse
         ...o.informations(),
       ];
       for (const [nom, valeur] of infos) table.append(el('dt', undefined, nom), el('dd', undefined, valeur));
-      const actions = (o.actions ?? []).map((a) => carte(a.titre, a.détail, puis(a.faire)));
+      const actions = [
+        carte(o.contrôleur.state.protégé ? 'Changer ou retirer le mot de passe' : 'Protéger par mot de passe', o.contrôleur.state.protégé ? 'Ce document s’enregistre chiffré' : 'Personne ne pourra ouvrir le fichier sans lui', puis(() => void réglerMotDePasse(o.contrôleur)), 'mot-de-passe'),
+        ...(o.actions ?? []).map((a) => carte(a.titre, a.détail, puis(a.faire))),
+      ];
       if (path) actions.push(carte('Montrer dans le dossier', 'Ouvre le dossier du fichier', () => o.bridge.reveal(path)));
       return [titre(name), table, ...(actions.length ? [grille(...actions)] : [])];
     },
