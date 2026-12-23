@@ -1,0 +1,129 @@
+import { enCss, enHex, type Thème } from '../../formats/slides/couleurs';
+import { pucesDe, styleDuParagraphe, texteDuMorceau, type Origine } from '../../formats/slides/heritage';
+import { PX_PAR_POINT, type LevelStyle, type Paragraph, type RunStyle, type TextBody } from '../../formats/slides/model';
+import { el } from '../ui/dom';
+import { familleDe } from '../ui/polices';
+
+/** Le style CSS du texte des diapositives : le même pour l'affichage, l'édition sur place et les images exportées. */
+
+export interface ContexteDeTexte {
+  thème: Thème;
+  origine: Origine;
+  numéro: number;
+  /** Réduction due à l'ajustement automatique. */
+  échelle: number;
+}
+
+type Css = Record<string, string>;
+export const enStyle = (css: Css): string => Object.entries(css).map(([k, v]) => `${k}:${v}`).join(';');
+const r2 = (n: number): number => Math.round(n * 100) / 100;
+
+export function policeCss(nom: string | undefined, thème: Thème): string {
+  const n = nom === '+titre' ? thème.titleFont : !nom || nom === '+texte' ? thème.bodyFont : nom;
+  return familleDe(n);
+}
+const enPx = (pt: number, c: ContexteDeTexte): string => `${r2(pt * PX_PAR_POINT * c.échelle)}px`;
+
+/** Le style d'un morceau : seulement ce qu'il précise lui-même, le reste vient du paragraphe. */
+export function cssDuMorceau(r: RunStyle, c: ContexteDeTexte, tailleHéritée?: number): Css {
+  const css: Css = {};
+  if (r.font) css['font-family'] = policeCss(r.font, c.thème);
+  const taille = r.size ?? tailleHéritée;
+  if (r.script) {
+    css['font-size'] = taille ? enPx(taille * 0.66, c) : '0.66em';
+    css['vertical-align'] = r.script === 'super' ? 'super' : 'sub';
+    css['line-height'] = '0';
+  } else if (taille) css['font-size'] = enPx(taille, c);
+  if (r.bold !== undefined) css['font-weight'] = r.bold ? '700' : '400';
+  if (r.italic !== undefined) css['font-style'] = r.italic ? 'italic' : 'normal';
+  const traits = [(r.underline || (r.link && r.underline !== false)) && 'underline', r.strike && 'line-through'].filter(Boolean);
+  if (traits.length) css['text-decoration-line'] = traits.join(' ');
+  const encre = r.color ?? (r.link ? 'hlink' : undefined);
+  if (encre) css.color = enCss(encre, c.thème);
+  if (r.highlight) css['background-color'] = enCss(r.highlight, c.thème);
+  if (r.caps) css[r.caps === 'all' ? 'text-transform' : 'font-variant-caps'] = r.caps === 'all' ? 'uppercase' : 'small-caps';
+  if (r.spacing) css['letter-spacing'] = enPx(r.spacing, c);
+  return css;
+}
+
+/** La plus grande taille du paragraphe : c'est elle qui fait la hauteur des lignes. */
+export function tailleDuParagraphe(p: Paragraph, base: number): number {
+  const tailles = p.runs.filter((r) => r.text || r.field).map((r) => r.size ?? base);
+  return tailles.length ? Math.max(...tailles) : (p.end?.size ?? base);
+}
+
+export function cssDuParagraphe(s: LevelStyle, taille: number, puce: string, c: ContexteDeTexte): Css {
+  const css: Css = {
+    'font-family': policeCss(s.font, c.thème), 'font-size': enPx(taille, c), 'font-weight': s.bold ? '700' : '400', 'font-style': s.italic ? 'italic' : 'normal', color: enCss(s.color ?? 'tx1', c.thème),
+    'text-align': s.align ?? 'left', 'line-height': s.lineExact ? enPx(s.lineExact, c) : String(r2((s.line ?? 1) * 1.2)),
+  };
+  if (s.underline || s.strike) css['text-decoration-line'] = [s.underline && 'underline', s.strike && 'line-through'].filter(Boolean).join(' ');
+  if (s.caps) css[s.caps === 'all' ? 'text-transform' : 'font-variant-caps'] = s.caps === 'all' ? 'uppercase' : 'small-caps';
+  if (s.spacing) css['letter-spacing'] = enPx(s.spacing, c);
+  const [m, i] = [s.margin ?? 0, s.indent ?? 0];
+  if (m) css[s.rtl ? 'padding-right' : 'padding-left'] = `${r2(m)}px`;
+  if (i) css['text-indent'] = `${r2(Math.max(i, -m))}px`;
+  if (s.before) css['padding-top'] = enPx(s.before, c);
+  if (s.after) css['padding-bottom'] = enPx(s.after, c);
+  if (s.rtl) css.direction = 'rtl';
+  if (puce) {
+    const b = s.bullet ?? {};
+    css['--puce-largeur'] = `${r2(Math.max(0, Math.min(-i, m)))}px`;
+    if (b.color) css['--puce-couleur'] = enCss(b.color, c.thème);
+    if (b.size) css['--puce-taille'] = `${r2(b.size / 100)}em`;
+    if (b.font) css['--puce-police'] = policeCss(b.font, c.thème);
+  }
+  return css;
+}
+
+/** Les caractères de Wingdings et Symbol les plus courants, écrits avec leurs vrais signes. */
+const SIGNES: Record<string, string> = { '§': '▪', 'Ø': '➢', 'ü': '✓', 'q': '❑', 'v': '❖', 'l': '●', 'n': '■', 'u': '◆', '¨': '◻', 'à': '→', 'F': '☞', 'J': '☺', 'o': '□', 'è': '➔', 'Ü': '➔', '·': '•' };
+export function puceAffichée(texte: string, police: string | undefined): string {
+  return police && /wingdings|symbol/i.test(police) ? [...texte].map((s) => { const c = s.charCodeAt(0); return SIGNES[c >= 0xf000 && c < 0xf100 ? String.fromCharCode(c - 0xf000) : s] ?? (c >= 0xf000 && c < 0xf100 ? '•' : s); }).join('') : texte;
+}
+
+export interface ParagrapheCalculé {
+  css: Css;
+  puce: string;
+  base: ReturnType<typeof styleDuParagraphe>;
+  taille: number;
+}
+export function calculerParagraphes(corps: TextBody, c: ContexteDeTexte): ParagrapheCalculé[] {
+  const puces = pucesDe(corps, c.origine);
+  return corps.paragraphs.map((p, i) => {
+    const base = styleDuParagraphe(corps, p, c.origine);
+    const taille = tailleDuParagraphe(p, base.size);
+    const puce = puces[i] ? puceAffichée(puces[i], base.bullet?.font) : '';
+    const css = cssDuParagraphe(base, taille, puce, c);
+    if (puce && base.bullet?.font && /wingdings|symbol/i.test(base.bullet.font)) delete css['--puce-police'];
+    return { css, puce, base, taille };
+  });
+}
+
+/** Les paragraphes d'un texte, prêts à être posés dans la page. */
+export function rendreParagraphes(corps: TextBody, c: ContexteDeTexte): HTMLElement[] {
+  return calculerParagraphes(corps, c).map(({ css, puce, base, taille }, i) => {
+    const p = corps.paragraphs[i];
+    const div = el('div', 'par');
+    div.style.cssText = enStyle(css);
+    div.dataset.par = String(i);
+    if (puce) div.dataset.puce = puce;
+    for (const r of p.runs) {
+      const texte = texteDuMorceau(r, c.numéro);
+      if (!texte) continue;
+      const span = el('span');
+      span.style.cssText = enStyle(cssDuMorceau(r, c, (r.size ?? base.size) !== taille || r.script ? base.size : undefined));
+      if (r.link) span.dataset.lien = r.link;
+      texte.split('\n').forEach((ligne, k) => {
+        if (k) span.append(document.createElement('br'));
+        span.append(ligne);
+      });
+      div.append(span);
+      if (texte.endsWith('\n')) span.append('\u200b');
+    }
+    if (!div.childNodes.length) div.append(document.createElement('br'));
+    return div;
+  });
+}
+
+export { enHex };
