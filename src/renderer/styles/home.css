@@ -103,8 +103,8 @@
   width: 52px;
   height: 52px;
   border-radius: 12px;
-  background: var(--accent);
-  color: var(--accent-contrast);
+  background: var(--logo);
+  color: #ffffff;
 }
 .card-title {
   margin-top: 8px;

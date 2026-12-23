@@ -114,7 +114,7 @@ export function coller(c: Classeur, o: Charge, sélection: Range, options: Optio
     }
     c.changer({ fusions: [...f.fusions, ...ajout] }, f);
   }
-  if (quoi === 'largeurs' && !transposer) o.largeurs.forEach((x, i) => c.réglerColonnes(c0 + i, c0 + i, { l: x }, f));
+  if (quoi === 'largeurs' && !transposer) o.largeurs.forEach((x, i) => x && c.réglerColonnes(c0 + i, c0 + i, { l: x }, f));
   return cible;
 }
 /** Une valeur calculée devient un contenu : un texte qui commence par « = » ne doit pas se changer en formule. */

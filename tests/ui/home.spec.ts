@@ -39,7 +39,7 @@ test.describe('écran d\'accueil', () => {
     await page.locator('.home-filtre', { hasText: 'Tableur' }).click();
     await page.locator('.modele', { hasText: 'Budget du mois' }).click();
     await expect(page.locator('.sheet-app')).toHaveAttribute('data-dirty', 'false');
-    await expect(page.locator('.sg-cell[data-r="0"][data-c="0"]')).toHaveText('Poste');
+    await expect(page.locator('.sg-cell[data-r="0"][data-c="0"]')).toHaveText('Budget du mois');
   });
 
   test('sans document récent, le dit', async ({ page }) => {

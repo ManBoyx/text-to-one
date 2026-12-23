@@ -20,8 +20,8 @@
   flex: none;
   place-items: center;
   border-radius: 7px;
-  background: var(--accent);
-  color: var(--accent-contrast);
+  background: var(--logo);
+  color: #ffffff;
 }
 .entête-nom {
   min-width: 6ch;
@@ -617,6 +617,9 @@
   grid-template-columns: 1fr 1fr;
   gap: 12px 16px;
   max-height: 60vh;
+  /* La place du contour de l'élément actif, que le défilement couperait. */
+  margin: 0 -4px;
+  padding: 4px;
   overflow: auto;
 }
 .champ {
@@ -655,7 +658,9 @@
   padding: 8px 10px;
   resize: vertical;
 }
+.champ-case,
 .champ-option {
+  flex-direction: row;
   display: flex;
   align-items: center;
   gap: 8px;

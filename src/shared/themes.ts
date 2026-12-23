@@ -54,12 +54,12 @@ export const PALETTES: readonly Palette[] = [
 
 /** « Clair » et « Sombre » : les mêmes valeurs que styles/base.css (un test le vérifie), utiles pour les aperçus. */
 export const CLAIR: Variables = {
-  '--bg': '#eceff3', '--surface': '#ffffff', '--surface-2': '#f4f6f9', '--text': '#1d2330', '--muted': '#5b6678', '--border': '#d3d8e0', '--accent': '#2456d6',
-  '--accent-contrast': '#ffffff', '--accent-soft': '#e3ebff', '--danger': '#b42318', '--warning': '#b86e00', '--shadow': '0 1px 2px rgba(20, 30, 50, 0.08), 0 8px 24px rgba(20, 30, 50, 0.1)',
+  '--bg': '#eceff3', '--surface': '#ffffff', '--surface-2': '#f4f6f9', '--text': '#1d2330', '--muted': '#5b6678', '--border': '#d3d8e0', '--accent': '#2b313c',
+  '--accent-contrast': '#ffffff', '--accent-soft': '#e4e7ec', '--danger': '#b42318', '--warning': '#b86e00', '--shadow': '0 1px 2px rgba(20, 30, 50, 0.08), 0 8px 24px rgba(20, 30, 50, 0.1)',
 };
 export const SOMBRE: Variables = {
-  '--bg': '#12151b', '--surface': '#1b1f27', '--surface-2': '#232833', '--text': '#e6e9ef', '--muted': '#9aa5b6', '--border': '#333a47', '--accent': '#6f97ff',
-  '--accent-contrast': '#0b1020', '--accent-soft': '#24304f', '--danger': '#ff7b72', '--warning': '#f0a53a', '--shadow': '0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45)',
+  '--bg': '#12151b', '--surface': '#1b1f27', '--surface-2': '#232833', '--text': '#e6e9ef', '--muted': '#9aa5b6', '--border': '#333a47', '--accent': '#d5dae3',
+  '--accent-contrast': '#14171d', '--accent-soft': '#363d4a', '--danger': '#ff7b72', '--warning': '#f0a53a', '--shadow': '0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45)',
 };
 
 export const THEME_IDS = ['system', 'light', 'dark', ...PALETTES.map((p) => p.id), 'custom'] as const;
@@ -109,7 +109,7 @@ export interface Personnalisé {
   accent: string;
 }
 
-export const PERSONNALISÉ_PAR_DÉFAUT: Personnalisé = { fond: '#eceff3', surface: '#ffffff', texte: '#1d2330', accent: '#2456d6' };
+export const PERSONNALISÉ_PAR_DÉFAUT: Personnalisé = { fond: '#eceff3', surface: '#ffffff', texte: '#1d2330', accent: '#2b313c' };
 
 /** Relit un thème personnalisé enregistré : toute valeur douteuse est remplacée par celle par défaut. */
 export function lirePersonnalisé(brut: unknown): Personnalisé {

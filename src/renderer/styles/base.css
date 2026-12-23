@@ -6,12 +6,14 @@
   --text: #1d2330;
   --muted: #5b6678;
   --border: #d3d8e0;
-  --accent: #2456d6;
+  --accent: #2b313c;
   --accent-contrast: #ffffff;
-  --accent-soft: #e3ebff;
+  --accent-soft: #e4e7ec;
   --danger: #b42318;
   --warning: #b86e00;
   --shadow: 0 1px 2px rgba(20, 30, 50, 0.08), 0 8px 24px rgba(20, 30, 50, 0.1);
+  /* La seule couleur de l'interface : celle du logo, la même dans tous les thèmes. */
+  --logo: #2456d6;
   --font-ui: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
@@ -24,9 +26,9 @@
     --text: #e6e9ef;
     --muted: #9aa5b6;
     --border: #333a47;
-    --accent: #6f97ff;
-    --accent-contrast: #0b1020;
-    --accent-soft: #24304f;
+    --accent: #d5dae3;
+    --accent-contrast: #14171d;
+    --accent-soft: #363d4a;
     --danger: #ff7b72;
     --warning: #f0a53a;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);
@@ -41,9 +43,9 @@
   --text: #e6e9ef;
   --muted: #9aa5b6;
   --border: #333a47;
-  --accent: #6f97ff;
-  --accent-contrast: #0b1020;
-  --accent-soft: #24304f;
+  --accent: #d5dae3;
+  --accent-contrast: #14171d;
+  --accent-soft: #363d4a;
   --danger: #ff7b72;
   --warning: #f0a53a;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45);

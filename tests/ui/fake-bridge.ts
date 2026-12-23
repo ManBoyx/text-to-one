@@ -7,7 +7,7 @@ export interface OptionsPont {
 }
 
 export interface Journal {
-  enregistrements: { path: string | null; suggestedName: string; kind: string; taille: number; signature: string }[];
+  enregistrements: { path: string | null; suggestedName: string; kind: string; taille: number; signature: string; octets: number[] }[];
   états: { id: string; name: string; dirty: boolean; path: string | null }[];
   secours: { id: string; name: string; taille: number }[];
   effacés: string[];
@@ -80,6 +80,7 @@ export async function installerFauxPont(page: Page, options: OptionsPont = {}): 
           kind: demande.kind,
           taille: demande.bytes.length,
           signature: String.fromCharCode(demande.bytes[0], demande.bytes[1]),
+          octets: Array.from(demande.bytes),
         });
         return scénario.prochainEnregistrement;
       },

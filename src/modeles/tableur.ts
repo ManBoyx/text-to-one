@@ -100,7 +100,7 @@ const modèles: Modèle[] = [
     const l = lundi();
     const lignes: [number, string, string, string][] = [[0, 'Mathématiques', 'Fonctions : relire le cours', '45 min'], [0, 'Histoire', 'Apprendre les dates', '30 min'], [1, 'Français', 'Fiche sur le texte étudié', '45 min'], [2, 'Mathématiques', 'Exercices d’entraînement', '1 h'], [2, 'Anglais', 'Vocabulaire', '20 min'], [3, 'SVT', 'Refaire les schémas', '40 min'], [4, 'Physique-chimie', 'Formules à savoir', '30 min'], [5, 'Tout', 'Contrôle blanc', '2 h']];
     const f = a.feuille('Révisions', [['Planning de révisions'], ['Fait', null, '=NB.SI(E5:E30;VRAI)&" sur "&NBVAL(B5:B30)'], [], ['Jour', 'Matière', 'À faire', 'Durée', 'Fait'], ...lignes.map(([j, ...x]): Contenu[] => [l + j, ...x, false])], {
-      colonnes: colonnes(150, 150, 280, 80, 60), lignes: { 0: { h: 40 } }, sansQuadrillage: true, figer: { l: 4, c: 0 }, filtre: { zone: 'A4:E12', colonnes: {} },
+      colonnes: colonnes(180, 150, 280, 80, 60), lignes: { 0: { h: 40 } }, sansQuadrillage: true, figer: { l: 4, c: 0 }, filtre: { zone: 'A4:E12', colonnes: {} },
       validations: [{ zone: 'E5:E30', type: 'case' }],
       regles: [{ zone: 'A5:D30', type: 'formule', a: '=$E5=VRAI', style: { c: '#8a8a8a', s: true } }],
     });

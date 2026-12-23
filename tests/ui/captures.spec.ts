@@ -10,15 +10,17 @@ import { installerFauxPont } from './fake-bridge';
 // Ces captures illustrent le README. Elles ne se font que sur demande : CAPTURES=1 npm run test:ui
 test.skip(!process.env.CAPTURES, 'captures seulement sur demande');
 
+const FORMAT_EUROS = '#,##0.00 "€"';
 const budget: SheetDoc = {
   ...emptySheet(),
-  cells: { A1: 'Produit', B1: 'Quantité', C1: 'Prix', D1: 'Total', A2: 'Stylos', B2: '120', C2: '1,5', D2: '=B2*C2', A3: 'Cahiers', B3: '45', C3: '3,2', D3: '=B3*C3', A4: 'Classeurs', B4: '18', C4: '7,9', D4: '=B4*C4', A5: 'Total', D5: '=SOMME(D2:D4)', A7: 'Marge (15 %)', D7: '=D5*0,15' },
-  styles: {
-    ...Object.fromEntries(['A1', 'B1', 'C1', 'D1'].map((a) => [a, { b: true, f: '#1971c2', c: '#ffffff', ...(a === 'A1' ? {} : { a: 'right' as const }) }])),
-    C2: { n: 'eur' }, C3: { n: 'eur' }, C4: { n: 'eur' }, D2: { n: 'eur' }, D3: { n: 'eur' }, D4: { n: 'eur' },
-    A5: { b: true }, D5: { b: true, n: 'eur', f: '#fff3bf' }, D7: { n: 'eur', i: true },
-  },
-  colWidths: { '0': 140, '3': 130 },
+  styles: [{}, { b: true, f: '#e9ebee' }, { b: true, f: '#e9ebee', a: 'right' }, { n: FORMAT_EUROS }, { b: true }, { b: true, n: FORMAT_EUROS, f: '#f4f5f7' }, { i: true, n: FORMAT_EUROS }],
+  feuilles: [{
+    nom: 'Budget',
+    cellules: { A1: 'Produit', B1: 'Quantité', C1: 'Prix', D1: 'Total', A2: 'Stylos', B2: 120, C2: 1.5, D2: '=B2*C2', A3: 'Cahiers', B3: 45, C3: 3.2, D3: '=B3*C3', A4: 'Classeurs', B4: 18, C4: 7.9, D4: '=B4*C4', A5: 'Total', D5: '=SOMME(D2:D4)', A7: 'Marge (15 %)', D7: '=D5*0,15' },
+    formats: { A1: 1, B1: 2, C1: 2, D1: 2, C2: 3, C3: 3, C4: 3, D2: 3, D3: 3, D4: 3, A5: 4, D5: 5, D7: 6 },
+    colonnes: { '0': { l: 140 }, '3': { l: 130 } },
+    objets: [{ id: 'g', r: 1, c: 5, dx: 0, dy: 0, l: 460, h: 280, graphique: { type: 'colonnes', titre: 'Total par produit', categories: 'Budget!A2:A4', series: [{ nom: '=Budget!D1', valeurs: 'Budget!D2:D4' }], legende: 'aucune' } }],
+  }],
 };
 
 function présentation(): SlidesDoc {

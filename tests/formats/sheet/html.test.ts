@@ -46,4 +46,12 @@ describe('pertes annoncées', () => {
     expect(sheetCodec.pertes!('csv', exemple()).join()).toMatch(/autres feuilles.*mise en forme.*formules/);
     expect(sheetCodec.pertes!('xls', exemple()).join()).toMatch(/couleurs/);
   });
+
+  it('laisse les textes longs déborder et dessine les cases à cocher, sans rien perdre à la relecture', () => {
+    const doc = { active: 0, styles: [{}], feuilles: [{ nom: 'F', cellules: { A1: 'Un titre bien plus long que sa colonne', A2: 'Un autre titre bien trop long', B2: 'voisin', C1: true }, validations: [{ zone: 'C1', type: 'case' as const }] }] };
+    const page = exporterHtml(doc, 'Essai');
+    expect(page.match(/overflow:visible/g)).toHaveLength(1);
+    expect(page).toContain('<path d="M4.5');
+    expect(importerHtmlTableur(page).doc.feuilles[0].cellules.A1).toBe('Un titre bien plus long que sa colonne');
+  });
 });

@@ -52,7 +52,7 @@
   aspect-ratio: attr(width type(<number>)) / attr(height type(<number>));
 }
 .document img.ProseMirror-selectednode {
-  outline: 2px solid #2456d6;
+  outline: 2px solid #2b313c;
 }
 
 .document table {
@@ -119,8 +119,8 @@
   text-align: center;
 }
 .document .page-break.ProseMirror-selectednode::after {
-  border-color: #2456d6;
-  color: #2456d6;
+  border-color: #2b313c;
+  color: #2b313c;
 }
 
 .search-match {
@@ -241,11 +241,11 @@
 }
 .document .math-inline:hover,
 .document .math-block:hover {
-  background: rgba(36, 86, 214, 0.08);
+  background: rgba(43, 49, 60, 0.08);
 }
 .document .math-inline.ProseMirror-selectednode,
 .document .math-block.ProseMirror-selectednode {
-  outline: 2px solid #2456d6;
+  outline: 2px solid #2b313c;
 }
 .document .katex-error {
   color: #b42318;
@@ -279,7 +279,7 @@
   text-align: center;
 }
 .document .media-block.ProseMirror-selectednode {
-  outline: 2px solid #2456d6;
+  outline: 2px solid #2b313c;
 }
 @media print {
   .document .media-block {

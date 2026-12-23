@@ -189,6 +189,6 @@ test.describe('sons et vidéos : tableur', () => {
     await page.locator('.sg-cell[data-r="0"][data-c="0"]').click();
     await choisir(page, '[data-action="sheet:insert-media"]', SON);
     await envoyerMenu(page, 'file:export-xlsx');
-    await expect(page.locator('.toast-warning')).toContainText('ne sont pas inclus');
+    await expect(page.locator('.toast-warning')).toContainText('les sons et les vidéos');
   });
 });

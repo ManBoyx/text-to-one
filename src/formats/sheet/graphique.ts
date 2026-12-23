@@ -68,8 +68,11 @@ export function graphiqueDepuis(c: Classeur, sélection: Range, type: GraphiqueD
   }
   const x = type === 'nuage' && gauche ? { x: ref(r0, z.c1, z.r2, z.c1) } : {};
   const series = Array.from({ length: Math.min(colonnes, 30) }, (_, i) => ({ ...série(r0, c0 + i, z.r2, c0 + i, haut ? `=${ref(z.r1, c0 + i, z.r1, c0 + i)}` : null), ...x }));
-  const titre = series.length === 1 && haut ? c.texte(z.r1, c0, f) : '';
-  return { type, ...(gauche && type !== 'nuage' ? { categories: ref(r0, z.c1, z.r2, z.c1) } : {}), series, ...(titre ? { titre } : {}) };
+  // Une colonne de textes au milieu du tableau n'a rien à montrer.
+  const chiffrées = series.filter((_, i) => { for (let r = r0; r <= bas; r++) if (typeof c.valeur(r, c0 + i, f) === 'number') return true; return false; });
+  const gardées = chiffrées.length ? chiffrées : series;
+  const titre = gardées.length === 1 && haut ? c.texte(z.r1, c0 + series.indexOf(gardées[0]), f) : '';
+  return { type, ...(gauche && type !== 'nuage' ? { categories: ref(r0, z.c1, z.r2, z.c1) } : {}), series: gardées, ...(titre ? { titre } : {}) };
 }
 
 /** Vrai si un graphique montre une cellule de cette zone (pour le redessiner). */

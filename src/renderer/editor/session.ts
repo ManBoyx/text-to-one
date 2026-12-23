@@ -6,6 +6,7 @@ import { nettoyerStyles } from '../../shared/styles-texte';
 import { DocumentController, type Notice } from '../document-controller';
 import { fr } from '../fr';
 import { askText } from '../ui/dialog';
+import { choisirImage } from '../ui/image-picker';
 import { choisirMédia } from '../ui/media-picker';
 import { ouvrirFormule } from './math-dialog';
 import { créerCadre, type Cadre } from '../ui/cadre';
@@ -22,7 +23,7 @@ import { ouvrirMiseEnPage, ouvrirNote } from './fenetres-texte';
 import { Lecture } from './lecture';
 import { ouvrirFormulaire } from '../ui/formulaire';
 import { isEditorAction, runAction, type EditorUi } from './actions';
-import { IMAGE_MAX_BYTES, créerÉditeur, lireEnAdresse } from './create-editor';
+import { créerÉditeur } from './create-editor';
 import { créerBarreRecherche } from './find-bar';
 import { cléPages, moteurDe } from './pages';
 import { créerPoignées } from './poignees';
@@ -55,31 +56,6 @@ function remplacerContenu(éditeur: Editor, doc: JSONContent): void {
     .setMeta('addToHistory', false)
     .setMeta('preventUpdate', true);
   éditeur.view.dispatch(tr);
-}
-
-function choisirImage(notify: (notice: Notice) => void): Promise<string | null> {
-  return new Promise((résoudre) => {
-    const champ = document.createElement('input');
-    champ.type = 'file';
-    champ.accept = 'image/png,image/jpeg,image/gif,image/webp,image/bmp';
-    champ.hidden = true;
-    const finir = (valeur: string | null) => {
-      champ.remove();
-      résoudre(valeur);
-    };
-    champ.addEventListener('change', async () => {
-      const fichier = champ.files?.[0];
-      if (!fichier) return finir(null);
-      if (fichier.size > IMAGE_MAX_BYTES) {
-        notify({ kind: 'error', text: fr.notice.imageTooBig });
-        return finir(null);
-      }
-      finir(await lireEnAdresse(fichier));
-    });
-    champ.addEventListener('cancel', () => finir(null));
-    document.body.append(champ);
-    champ.click();
-  });
 }
 
 /** Le document tel qu'il part dans un fichier : les sommaires emportent leurs entrées, pour les logiciels qui ne les calculent pas. */

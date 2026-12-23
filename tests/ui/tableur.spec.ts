@@ -77,7 +77,7 @@ test.describe('tableur', () => {
     await cellule(page, 3, 0).click({ modifiers: ['Shift'] });
     await expect(page.locator('.sh-name')).toHaveValue('A1:B4'); // la sélection s'étend depuis la cellule active
     await page.keyboard.press('Control+a');
-    await expect(page.locator('.sh-name')).toHaveValue(/^A1:Z200$/);
+    await expect(page.locator('.sh-name')).toHaveValue('A:XFD');
   });
 
   test('met en forme : gras, italique, alignement, couleurs et format des nombres', async ({ page }) => {
@@ -91,8 +91,8 @@ test.describe('tableur', () => {
     await expect(cellule(page, 0, 0)).toHaveCSS('font-style', 'italic');
     await cliquer(page, '[data-action="format:align-center"]');
     await expect(cellule(page, 0, 0)).toHaveCSS('text-align', 'center');
-    await choisirDansListe(page, '.sh-format', 'percent');
-    await expect(cellule(page, 0, 0)).toHaveText('25,6 %');
+    await choisirDansListe(page, '.sh-format', 'pourcentage');
+    await expect(cellule(page, 0, 0)).toHaveText('25,60%');
     await choisirCouleur(page, '.tb-fill-color', '#f59f00');
     await expect(cellule(page, 0, 0)).toHaveCSS('background-color', 'rgb(245, 159, 0)');
     await choisirCouleur(page, '.tb-text-color', '#e03131');
@@ -190,7 +190,7 @@ test.describe('tableur', () => {
   });
 
   test('ouvre un classeur .tts et un brouillon récupéré', async ({ page }) => {
-    const doc = { ...emptySheet(), cells: { A1: 'Total', B1: '=SOMME(B2:B3)', B2: '5', B3: '7,5' }, styles: { A1: { b: true } } };
+    const doc = { ...emptySheet(), styles: [{}, { b: true as const }], feuilles: [{ nom: 'Feuille 1', cellules: { A1: 'Total', B1: '=SOMME(B2:B3)', B2: 5, B3: 7.5 }, formats: { A1: 1 } }] };
     await ouvrirTableur(page, { type: 'file', file: { path: '/d/Budget.tts', name: 'Budget.tts', bytes: Array.from(packSheet(doc)) } });
     await expect(cellule(page, 0, 0)).toHaveText('Total');
     await expect(cellule(page, 0, 0)).toHaveCSS('font-weight', '700');
@@ -209,7 +209,7 @@ test.describe('tableur', () => {
     await ouvrirTableur(page);
     const nombre = await page.locator('.sg-cell').count();
     expect(nombre).toBeLessThan(2000); // 200 lignes × 26 colonnes = 5200 : seules les cellules visibles existent
-    await page.locator('.sg-body').evaluate((e) => { e.scrollTop = 24 * 150; });
+    await page.locator('.sg-body').evaluate((e) => { e.scrollTop = 21 * 150; });
     await expect(cellule(page, 150, 0)).toBeVisible();
     await expect(cellule(page, 0, 0)).toHaveCount(0);
     await expect(page.locator('.sg-rowheads .sg-head').first()).not.toHaveText('1');

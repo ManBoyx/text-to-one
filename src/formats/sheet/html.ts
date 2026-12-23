@@ -6,7 +6,7 @@ import { policeEnCss, styleEnCss } from './css';
 import { résoudreGraphique } from './graphique';
 import { MAX_COLS, MAX_ROWS, ROW_HEIGHT, address, contient, feuilleVide, nomLibre, normaliserRange, type Bord, type Contenu, type Range, type SheetDoc, type Style } from './model';
 import { codeDepuisFrançais, interpréter } from './nombres';
-import { MiseEnFormeConditionnelle } from './regles';
+import { MiseEnFormeConditionnelle, validationDe } from './regles';
 
 // ---------- Écrire ----------
 
@@ -14,13 +14,20 @@ export interface OptionsDeRendu {
   /** Images, graphiques et zones de texte, posés par-dessus le tableau. */
   objets?: boolean;
   quadrillage?: boolean;
-  /** Lettres des colonnes et numéros des lignes. */
-  entetes?: boolean;
+  /** Lettres des colonnes et numéros des lignes ; « lignes » : seulement les numéros. */
+  entetes?: boolean | 'lignes';
   /** Lignes répétées en haut de chaque page (de r1 à r2). */
   répétées?: Range | null;
   /** Hauteur mesurée à l'écran ; sinon celle du classeur. */
   hauteur?: (r: number) => number;
+  /** Comme à l'écran : les textes longs débordent sur les cellules vides, les cases à cocher sont dessinées. */
+  dessin?: boolean;
+  /** Le dessin d'une icône de mise en forme conditionnelle. */
+  icône?: (jeu: string, rang: 0 | 1 | 2) => string;
 }
+
+const caseDessinée = (cochée: boolean): string =>
+  `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="#30353d" stroke-width="1.5" style="vertical-align:middle"><rect x="1.5" y="1.5" width="13" height="13" rx="2"/>${cochée ? '<path d="M4.5 8.2l2.4 2.4 4.6-5"/>' : ''}</svg>`;
 
 /** L'alignement d'une valeur sans alignement choisi : les nombres à droite, VRAI/FAUX et les erreurs au centre. */
 export const alignementDe = (v: unknown): string => (typeof v === 'number' ? 'right' : typeof v === 'boolean' || (typeof v === 'object' && v) ? 'center' : 'left');
@@ -32,6 +39,13 @@ export function zoneEnHtml(c: Classeur, zone: Range, f: Feuille = c.f, o: Option
   const masquée = (r: number) => f.lignes[r]?.m || f.lignes[r]?.f;
   const hauteur = o.hauteur ?? ((r: number) => f.lignes[r]?.h ?? f.hauteurDefaut ?? ROW_HEIGHT);
   const total = colonnes.reduce((s, k) => s + c.largeur(k, f), 0);
+  const vide = (r: number, k: number) => c.contenu(r, k, f) === undefined && c.valeur(r, k, f) === null && !f.fusions.some((z) => contient(z, r, k));
+  /** La largeur offerte à un texte trop long : la sienne et celle des cellules vides qui suivent, dans le sens du débordement. */
+  const placeDe = (r: number, k: number, sens: 1 | -1): number => {
+    let l = c.largeur(k, f);
+    for (let i = colonnes.indexOf(k) + sens; i >= 0 && i < colonnes.length && vide(r, colonnes[i]); i += sens) l += c.largeur(colonnes[i], f);
+    return l;
+  };
   const ligne = (r: number): string => {
     let s = o.entetes ? `<th>${r + 1}</th>` : '';
     for (const k of colonnes) {
@@ -49,13 +63,25 @@ export function zoneEnHtml(c: Classeur, zone: Range, f: Feuille = c.f, o: Option
       const lien = f.liens.get(r0 * MAX_COLS + k0);
       const texte = échapper(affiché.texte).replace(/\n/g, '<br>');
       const sûr = lien && /^(https?|mailto|tel):/i.test(lien);
-      s += `<td${large > 1 ? ` colspan="${large}"` : ''}${haut > 1 ? ` rowspan="${haut}"` : ''} style="${échapper(styleEnCss(style, style.a ?? alignementDe(v)) + barre)}">${sûr ? `<a href="${échapper(lien)}">${texte}</a>` : texte}</td>`;
+      const côté = style.a ?? alignementDe(v);
+      let dedans = sûr ? `<a href="${échapper(lien)}">${texte}</a>` : texte;
+      let débord = '';
+      if (o.dessin) {
+        const l = c.largeur(k0, f);
+        if (typeof v === 'boolean' && validationDe(f, r0, k0)?.type === 'case') dedans = caseDessinée(v);
+        else if (typeof v === 'string' && !fusion && !style.w && !style.r && (côté === 'left' || côté === 'right') && !affiché.texte.includes('\n') && affiché.texte.length * (style.t ?? c.taille) * 0.8 > l) {
+          const place = placeDe(r0, k0, côté === 'left' ? 1 : -1);
+          if (place > l) { débord = 'overflow:visible;'; dedans = `<div style="width:${place - 6}px;overflow:hidden;${côté === 'right' ? `margin-left:${l - place}px;` : ''}">${dedans}</div>`; }
+        }
+        if (effet?.icône && o.icône) dedans = `<span style="float:left">${o.icône(effet.icône.jeu, effet.icône.rang)}</span>${dedans}`;
+      }
+      s += `<td${large > 1 ? ` colspan="${large}"` : ''}${haut > 1 ? ` rowspan="${haut}"` : ''} style="${échapper(styleEnCss(style, côté) + barre + débord)}">${dedans}</td>`;
     }
     return `<tr style="height:${hauteur(r)}px">${s}</tr>`;
   };
   const lignes = (r1: number, r2: number): string => { let s = ''; for (let r = r1; r <= r2; r++) if (!masquée(r)) s += ligne(r); return s; };
   const titres = o.répétées && o.répétées.r1 >= zone.r1 && o.répétées.r1 === zone.r1 ? o.répétées : null;
-  const lettres = o.entetes ? `<tr><th></th>${colonnes.map((k) => `<th>${address(0, k).slice(0, -1)}</th>`).join('')}</tr>` : '';
+  const lettres = o.entetes === true ? `<tr><th></th>${colonnes.map((k) => `<th>${address(0, k).slice(0, -1)}</th>`).join('')}</tr>` : '';
   const haut = lettres + (titres ? lignes(titres.r1, Math.min(titres.r2, zone.r2)) : '');
   const table = `<table class="feuille${o.quadrillage ? ' quadrillage' : ''}" style="border-collapse:collapse;table-layout:fixed;width:${total + (o.entetes ? 40 : 0)}px"><colgroup>${o.entetes ? '<col style="width:40px">' : ''}${colonnes.map((k) => `<col style="width:${c.largeur(k, f)}px">`).join('')}</colgroup>${haut ? `<thead>${haut}</thead>` : ''}<tbody>${lignes(titres ? titres.r2 + 1 : zone.r1, zone.r2)}</tbody></table>`;
   if (!o.objets || !f.objets.length) return table;
@@ -63,7 +89,7 @@ export function zoneEnHtml(c: Classeur, zone: Range, f: Feuille = c.f, o: Option
   const [x0, y0] = [new Map<number, number>(), new Map<number, number>()];
   let x = o.entetes ? 40 : 0;
   for (const k of colonnes) { x0.set(k, x); x += c.largeur(k, f); }
-  let y = o.entetes ? 20 : 0;
+  let y = o.entetes === true ? 20 : 0;
   for (let r = zone.r1; r <= zone.r2; r++) { y0.set(r, y); if (!masquée(r)) y += hauteur(r); }
   const objets = f.objets.filter((b) => x0.has(b.c) && y0.has(b.r)).map((b) => {
     const place = `position:absolute;left:${x0.get(b.c)! + b.dx}px;top:${y0.get(b.r)! + b.dy}px;width:${b.l}px;height:${b.h}px;`;
@@ -85,7 +111,7 @@ export function exporterHtml(doc: SheetDoc, titre: string): string {
   const corps = feuilles.map((f) => {
     const { r, c: k } = c.étendueVisible(f);
     const [bas, droite] = [Math.max(r, 0, ...f.objets.map((o) => o.r + Math.ceil(o.h / 20))), Math.max(k, 0, ...f.objets.map((o) => o.c + Math.ceil(o.l / 80)))];
-    return `<section>${feuilles.length > 1 ? `<h2>${échapper(f.nom)}</h2>` : ''}${zoneEnHtml(c, { r1: 0, c1: 0, r2: Math.min(bas, MAX_ROWS - 1), c2: Math.min(droite, MAX_COLS - 1) }, f, { objets: true, quadrillage: !f.sansQuadrillage })}</section>`;
+    return `<section>${feuilles.length > 1 ? `<h2>${échapper(f.nom)}</h2>` : ''}${zoneEnHtml(c, { r1: 0, c1: 0, r2: Math.min(bas, MAX_ROWS - 1), c2: Math.min(droite, MAX_COLS - 1) }, f, { objets: true, quadrillage: !f.sansQuadrillage, dessin: true })}</section>`;
   }).join('\n');
   return `<!DOCTYPE html>\n<html lang="fr">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${échapper(titre)}</title>\n<style>${cssDePage(c)}body{margin:24px}section{overflow-x:auto;margin-bottom:32px}h2{font-size:14pt;margin:0 0 8px}</style>\n</head>\n<body>\n${corps}\n</body>\n</html>\n`;
 }

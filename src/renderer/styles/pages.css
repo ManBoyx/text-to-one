@@ -150,7 +150,7 @@
   cursor: pointer;
 }
 .document sup.note::after { content: counter(note); }
-.document sup.note.ProseMirror-selectednode { outline: 2px solid #2456d6; }
+.document sup.note.ProseMirror-selectednode { outline: 2px solid #2b313c; }
 
 /* Sommaire */
 .document nav[data-sommaire] {
@@ -159,7 +159,7 @@
   white-space: normal;
 }
 .document nav[data-sommaire]:hover { outline: 1px solid #d5dae2; outline-offset: 4px; }
-.document nav[data-sommaire].ProseMirror-selectednode { outline: 2px solid #2456d6; outline-offset: 4px; }
+.document nav[data-sommaire].ProseMirror-selectednode { outline: 2px solid #2b313c; outline-offset: 4px; }
 .document nav ul { margin: 0; padding: 0; list-style: none; }
 .document nav li { display: flex; align-items: baseline; gap: 6px; padding: 1px 0; cursor: pointer; }
 .document nav li:hover .sommaire-texte { text-decoration: underline; }

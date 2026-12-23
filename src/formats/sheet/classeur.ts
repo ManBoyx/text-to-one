@@ -752,7 +752,9 @@ export class Classeur {
 
   // ---------- Lignes et colonnes ----------
 
+  /** 0 pour une colonne masquée. */
   largeur(c: number, f = this.f): number {
+    if (f.colonnes[c]?.m) return 0;
     return f.colonnes[c]?.l ?? f.largeurDefaut ?? DEFAULT_COL_WIDTH;
   }
   réglerColonnes(c1: number, c2: number, patch: Partial<InfosDeColonne>, f = this.f): void {
