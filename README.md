@@ -4,50 +4,78 @@ Une suite bureautique libre pour Windows et Linux : un traitement de texte, un t
 
 ![Écran d'accueil de Text to One](docs/captures/accueil-light.png)
 
-| Application | Ouvre | Enregistre et exporte |
-| --- | --- | --- |
-| **Texte** | `.tto`, Word (`.docx`) | `.tto`, Word, PDF, page web, texte brut, Markdown |
-| **Tableur** | `.tts`, Excel (`.xlsx`), CSV | `.tts`, Excel, CSV |
-| **Présentations** | `.ttp` | `.ttp`, PowerPoint (`.pptx`), PDF |
+| Application | Ouvre | Enregistre | Exporte |
+| --- | --- | --- | --- |
+| **Texte** | `.tto`, Word (`.docx` `.docm` `.dotx` `.dotm` `.doc` `.dot`), OpenDocument (`.odt` `.ott` `.fodt`), `.rtf`, page web, Markdown, texte brut, `.epub`, `.pdf` (le texte et les images) | `.tto`, `.docx`, `.odt`, `.rtf`, page web, Markdown, texte brut | PDF, `.epub` |
+| **Tableur** | `.tts`, Excel (`.xlsx` `.xlsm` `.xltx` `.xltm` `.xlsb` `.xls` `.xlt`), OpenDocument (`.ods` `.ots` `.fods`), Numbers, `.csv`, `.tsv`, `.dbf`, `.slk`, `.dif` | `.tts`, `.xlsx`, `.ods`, `.xls`, `.csv`, `.tsv`, page web | PDF |
+| **Présentations** | `.ttp`, PowerPoint (`.pptx` `.pptm` `.ppsx` `.ppsm` `.potx` `.potm` `.ppt` `.pps` `.pot`), OpenDocument (`.odp` `.otp` `.fodp`) | `.ttp`, `.pptx`, `.odp` | PDF, images PNG |
 
-Tout est en français : les menus, l'interface, les noms de fonctions du tableur (`SOMME`, `SI`, `NB.SI`…), le correcteur orthographique.
+Les documents Google Docs, Sheets et Slides passent par **Fichier → Télécharger** (Word, Excel ou PowerPoint). Quand un format ne sait pas garder quelque chose, Text to One le dit **avant** d'enregistrer. Les macros ne sont jamais exécutées.
+
+Tout est en français : les menus, l'interface, les noms de fonctions du tableur (`SOMME`, `SI`, `RECHERCHEV`…), le correcteur orthographique.
+
+## Commun aux trois applications
+
+- **Ruban** à onglets comme dans Office, avec une recherche de commandes (`Alt+Q`) : on tape ce qu'on veut faire, la commande arrive.
+- **Page Fichier** : modèles, documents récents, enregistrer sous, exporter, imprimer avec aperçu, informations, options.
+- **Modèles** : lettre, CV, lettre de motivation, prise de cours, fiche de révision, dissertation, exposé, compte rendu, budget, notes et moyennes, emploi du temps, planning de révisions, facture, calcul d'un prêt…
+- **Enregistrement automatique**, récupération après un plantage, **versions précédentes** d'un document qu'on peut rouvrir.
+- **Mot de passe** : ouvrir et créer des fichiers Word, Excel, PowerPoint et OpenDocument protégés, avec le chiffrement d'Office et de LibreOffice (AES-256). Les PDF protégés s'ouvrent aussi. Un mot de passe oublié ne se retrouve pas.
+- **Copier-coller** depuis et vers Word, Excel, LibreOffice, Google Docs et les pages web, avec la mise en forme.
+- **Sons et vidéos** dans les documents (25 Mo au plus par fichier).
+- **Thèmes** clair, sombre, sept palettes et un thème à tes couleurs.
+- Les fichiers restent sur ton ordinateur : pas de compte, pas de nuage, pas de publicité.
 
 ## Texte
 
 ![Le traitement de texte](docs/captures/editeur-light.png)
 
-- **Écrire** : titres, gras, italique, souligné, barré, exposant, indice, listes à puces, numérotées et à cocher, alignement, interligne, police, taille, couleurs, surlignage, liens, images, tableaux (avec fusion de cellules), citations, lignes de séparation, sauts de page.
-- **Formules mathématiques** : le bouton Σ (`Ctrl+Alt+M`) ouvre une fenêtre avec aperçu en direct et raccourcis (fraction, racine, somme, intégrale, lettres grecques, matrice…). On peut aussi taper `$x^2$` dans le texte, ou `$$…$$` seul sur une ligne, et double-cliquer une formule pour la modifier. Composées avec [KaTeX](https://katex.org) (licence MIT). Exports : Word (vraies équations Word, modifiables), page web (MathML), Markdown (`$…$`), texte brut (le code LaTeX) ; l'import Word relit fractions, exposants, indices, racines, sommes, intégrales, parenthèses, fonctions et matrices.
-- **Sons et vidéos** : insérer un fichier (mp3, m4a, aac, ogg, wav, flac, mp4, webm — 25 Mo au plus) ou le glisser dans la page ; il s'écoute et se regarde dans le document, et il est rangé tel quel dans le fichier `.tto`. Word, Markdown et le texte brut gardent un repère (`[audio : titre]`), la page web garde des lecteurs.
-- **Plus** : date du jour (`Ctrl+Maj+D`), sommaire fait à partir des titres (à réinsérer pour le mettre à jour), mode concentration (`Ctrl+Maj+F`, Échap pour sortir), icône d'impression dans la barre d'outils (`Ctrl+P`).
-- **Thèmes** : Automatique, Clair, Sombre, sept palettes (Océan, Forêt, Crépuscule, Sépia, Menthe, Rose, Contraste élevé) et un thème personnalisé à quatre couleurs, avec un avertissement quand le texte devient illisible (menu Affichage → Thème, ou « Tous les thèmes… »). La feuille reste blanche : ce qu'on voit est ce qui s'imprime.
-- **Confort** : rechercher et remplacer, compteur de mots, zoom, correcteur orthographique français, enregistrement automatique avec récupération après un plantage, documents récents.
-- **Word** : texte, titres, listes, tableaux, images, gras, italique, souligné, barré, couleurs, alignement. Pas de colonnes, zones de texte, styles personnalisés, suivi des modifications, en-têtes, pieds de page ni notes de bas de page : Text to One le signale à l'ouverture. Les anciens fichiers `.doc` ne sont pas pris en charge.
-- **Pas encore là** : en-têtes et pieds de page, table des matières qui se met à jour toute seule, notes de bas de page, vraie découpe en pages à l'écran (les sauts de page n'existent qu'à l'impression et dans le PDF).
+- **Vraies pages** à l'écran : format du papier, orientation, marges, règle, en-têtes et pieds de page, numéros de page, filigrane, cadre et couleur de page.
+- **Styles** : titres, sous-titre, citation, légende, code, jeux de styles tout prêts et styles à toi ; modifier un style change tout le document.
+- **Mise en forme** : polices, tailles, couleurs, petites capitales, espacement des lettres, retraits, interligne, espaces, bordures et fonds de paragraphe, listes à plusieurs niveaux et à cocher, colonnes, zones de texte, pinceau.
+- **Tableaux** : fusion et fractionnement, couleurs, bordures, alignement, largeur des colonnes, tri, passage du texte au tableau et inversement.
+- **Images** : habillage du texte, taille, rognage (rectangle, coins arrondis, ovale), rotation, lumière, contraste, couleurs, transparence, légende numérotée, description pour les personnes qui ne voient pas l'image.
+- **Graphiques et formes** : dix types de graphiques avec leurs données, plus de 130 formes, flèches et bulles avec du texte ; dans Word, ils restent de vrais graphiques et de vraies formes modifiables.
+- **Références** : sommaire et liste des figures qui se mettent à jour tout seuls, notes de bas de page, légendes numérotées, renvois vers un titre ou une figure, citations et bibliographie (ISO 690, APA ou numéros).
+- **Relecture** : commentaires avec réponses, suivi des modifications (accepter, refuser), comparaison de deux documents, statistiques, correcteur orthographique, lecture à voix haute.
+- **Publipostage** : une lettre, une liste Excel, Calc ou CSV, et un exemplaire par personne, avec aperçu.
+- **Formules mathématiques** : le bouton Σ (`Ctrl+Alt+M`) ouvre un éditeur avec aperçu ; on peut aussi taper `$x^2$` dans le texte. Dans Word, elles restent de vraies équations modifiables.
+- **Affichage** : plan du document, page web sans découpe, mode concentration, zoom.
 
 ## Tableur
 
 ![Le tableur](docs/captures/tableur-light.png)
 
-- **Formules en français** grâce au moteur libre [HyperFormula](https://hyperformula.handsontable.com) : plus de 380 fonctions (`SOMME`, `MOYENNE`, `SI`, `ET`, `NB.SI`, `ARRONDI`, `CONCATENER`…), références relatives et absolues (`$A$1`), plages, calcul automatique.
-- **Feuille** : 200 lignes et 26 colonnes au départ, qui grandissent quand on descend ou qu'on insère ; seules les cellules visibles sont affichées, donc les grandes feuilles restent fluides.
-- **Édition** : saisie dans la cellule ou dans la barre de formule, sélection au clavier et à la souris, statistiques de la sélection (nombre, somme, moyenne), copier-couper-coller (les références des formules se décalent), recopier vers le bas (`Ctrl+D`), insertion et suppression de lignes et de colonnes (les formules suivent), largeur de colonne réglable, annuler et rétablir.
-- **Mise en forme** : gras, italique, alignement, couleur du texte et du fond, formats de nombres (entier, deux décimales, pourcentage, euro).
-- **Sons et vidéos** : on attache un fichier à une cellule ; une pastille apparaît dedans, un clic ouvre le lecteur. Ils suivent leur cellule quand on insère ou supprime des lignes et des colonnes, et restent dans le fichier `.tts` (jusqu'à 20). Excel et CSV ne les contiennent pas : Text to One le dit à l'export.
-- **Excel et CSV** : les formules sont traduites entre le français et l'anglais dans les deux sens. Le CSV se lit et s'écrit à la française (`;`, virgule décimale, accents).
-- **Limites** : une seule feuille par classeur (les autres sont ignorées avec un avertissement), pas de graphiques, pas de cellules fusionnées, pas de dates à l'import Excel (elles restent des nombres), pas d'export PDF.
+- **Plus de 460 fonctions** en français, avec aide pendant la frappe, références en couleur, noms de zones et explication des erreurs.
+- **Classeurs entiers** : plusieurs feuilles, formules entre feuilles, feuilles masquées, couleurs d'onglet, jusqu'à 1 048 576 lignes et 16 384 colonnes.
+- **Graphiques** : colonnes, barres, lignes, aires, secteurs, anneau, nuage de points, radar ; ils suivent les données.
+- **Analyser** : tri, filtres, tableaux avec style, tableaux croisés, valeur cible, suppression des doublons, répartition en colonnes.
+- **Mise en forme** : formats de nombres et de dates (y compris personnalisés), bordures, fusion, rotation, styles de cellule, mise en forme conditionnelle (règles, barres de données, nuances, icônes).
+- **Contrôler la saisie** : listes déroulantes, cases à cocher, limites de valeurs, messages d'aide.
+- **Confort** : recopie intelligente (jours, mois, suites), collage spécial, volets figés, notes, liens, images, sons et vidéos.
+- **Impression** : zone à imprimer, échelle, lignes répétées, en-tête et pied de page, aperçu.
 
 ## Présentations
 
 ![Les présentations](docs/captures/presentation-light.png)
 
-- **Diapositives** en 16/9 : volet de miniatures, trois mises en page (titre, titre et contenu, vide), ajouter, dupliquer, supprimer, réordonner, fond en couleur.
-- **Objets** : zones de texte, rectangles, ellipses (avec du texte), images. On les déplace, on les redimensionne avec les poignées, on écrit dedans en double-cliquant, on les met au premier plan ou à l'arrière-plan, on les duplique (`Ctrl+D`).
-- **Mise en forme** : taille, gras, italique, souligné, alignement, couleurs du texte, du remplissage et du contour.
-- **Sons et vidéos** : un objet « son ou vidéo » avec bouton lecture pendant l'édition et commandes complètes pendant la présentation (un clic sur le lecteur ne change pas de diapositive). L'export `.pptx` les intègre. Les miniatures et le PDF n'en chargent pas le contenu.
-- **Présenter** en plein écran (`F5`) : flèches, espace ou clic pour avancer, Échap pour quitter.
-- **PowerPoint** : l'export écrit un vrai `.pptx`. Text to One ne sait pas encore *ouvrir* un fichier PowerPoint.
-- **Pas encore là** : animations, transitions, notes de l'orateur, thèmes, texte avec plusieurs styles dans une même zone, formes autres que le rectangle et l'ellipse.
+- **Diapositives** : vignettes à glisser, sélection multiple, sections, diapositives masquées, trieuse, dispositions toutes prêtes, tailles 16:9, 4:3, A4 ou personnalisée, numéro, date et pied de page.
+- **Thèmes** : neuf thèmes sobres (couleurs, polices, fond), modifiables, et des modèles prêts à remplir.
+- **Texte** : plusieurs styles dans une même zone, puces et numéros à niveaux, interligne, colonnes, liens, ajustement automatique, reproduction de la mise en forme, rechercher et remplacer.
+- **Objets** : plus de 130 formes, flèches qui restent collées aux formes, images (rogner, arrondir, luminosité, transparence), tableaux avec cellules fusionnées, graphiques, dégradés, ombres, rotation, groupes.
+- **Placement** : repères intelligents, règle, quadrillage, aligner, répartir, ordre, volet Format.
+- **Sons et vidéos** : lus pendant l'édition et la présentation, intégrés au `.pptx`.
+- **Transitions et animations** : entrée, accent et sortie, au clic, avec ou après la précédente, réglées dans un volet.
+- **Présenter** (`F5`) : pointeur, stylo, surligneur, écran noir, et mode présentateur (`Alt+F5`) avec notes, chrono et diapositive suivante pendant que le public voit l'autre fenêtre.
+- **PowerPoint et OpenDocument** : tableaux et graphiques restent modifiables dans les fichiers `.pptx` et `.odp`. La plupart des éléments non repris sont signalés à l'ouverture.
+- **Limites** : pas de commentaires ni d'objets 3D ; SmartArt devient des formes, les formules du texte simple.
+
+## Ce qui n'est pas possible
+
+- Travailler à plusieurs en même temps dans un document, comme dans Google Docs : Text to One n'a pas de serveur.
+- Exécuter des macros (VBA) : elles sont ignorées, et Text to One le signale.
+- Ouvrir les fichiers Word 95 et plus anciens, Pages et Keynote : Text to One explique quoi faire.
+- Un PDF s'ouvre comme un texte à modifier, pas comme une copie exacte de la page.
 
 ## Installer
 
@@ -77,7 +105,7 @@ npm run test:e2e     # tests de la vraie application (demande un écran)
 npm run dist         # fabrique les installateurs dans release/
 ```
 
-Le texte repose sur [TipTap](https://tiptap.dev) (ProseMirror) et [docx](https://docx.js.org) pour l'export Word, le tableur sur [HyperFormula](https://hyperformula.handsontable.com), les présentations sur [pptxgenjs](https://gitbrent.github.io/PptxGenJS/) pour l'export PowerPoint, et l'application sur [Electron](https://www.electronjs.org).
+Le texte repose sur [TipTap](https://tiptap.dev) (ProseMirror) et [docx](https://docx.js.org) pour l'export Word, le tableur sur [HyperFormula](https://hyperformula.handsontable.com), les anciens fichiers Excel sont lus par [SheetJS](https://sheetjs.com), les PDF par [PDF.js](https://mozilla.github.io/pdf.js/), et l'application tourne avec [Electron](https://www.electronjs.org).
 
 ## Licence
 

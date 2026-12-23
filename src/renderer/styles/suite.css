@@ -663,6 +663,7 @@
 }
 .champ-zone-texte {
   height: auto;
+  font-family: inherit;
   padding: 8px 10px;
   resize: vertical;
 }

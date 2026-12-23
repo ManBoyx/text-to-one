@@ -289,6 +289,7 @@ test.describe('présentations : diapositives', () => {
   });
 
   test('exporte une image et un zip d’images', async ({ page }) => {
+    test.slow(); // six diapositives chargées, dessinées sans carte graphique
     await ouvrirDémonstration(page, 2);
     await envoyerMenu(page, 'file:export-png');
     await expect.poll(async () => (await journal(page)).enregistrements.length, { timeout: 15000 }).toBe(1);
