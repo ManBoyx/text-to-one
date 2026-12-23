@@ -10,6 +10,7 @@ import { DispositionsLues, INVITES, prendrePlace, type MaîtreLu } from './dispo
 import { CLÉS_DE_LETTRES, CLÉS_DE_PARAGRAPHE, écart } from './ecarts';
 import { NIVEAU_DE_BASE, styleDeNiveau } from './heritage';
 import { estVideTexte, MARGES_DE_TEXTE, MAX_OBJECTS, MAX_SLIDES, nouvelId, sansVide, type Anim, type AnimEffect, type Borders, type Cell, type Dash, type Direction, type Fill, type GroupObject, type ImageObject, type LevelStyle, type LineEnd, type Paragraph, type PictureFill, type Place, type Run, type RunStyle, type ShapeObject, type Slide, type SlideObject, type SlidesDoc, type Stroke, type TableObject, type TextBody, type TextLayout, type Transition } from './model';
+import { dessinDeBloc } from './metafichiers';
 import { noter, phrasesDePerte, type Pertes } from './pertes';
 import { B, Flux, lireListe, lireOptions, lireRépertoire, P, type Bloc, type Propriétés } from './ppt-binaire';
 import { convertirRéglages, estMotArt, lireTracéBinaire, nomDeForme } from './ppt-formes';
@@ -130,7 +131,10 @@ class LecteurPpt {
     const incluse = chercherImage(this.f.o, fiche.bloc.a + 36 + this.f.u8(fiche.bloc.a + 33), fiche.bloc.b);
     const lue = incluse ?? (fiche.où !== 0xffffffff && fiche.où < this.blip.length ? chercherImage(this.blip, fiche.où, this.blip.length) : null);
     if (lue) return bytesToDataUrl(lue.octets, lue.type);
-    const type = new Flux(this.blip).u16(fiche.où + 2);
+    const bloc = new Flux(this.blip).bloc(fiche.où);
+    const type = bloc?.type ?? 0;
+    const dessin = bloc && dessinDeBloc(this.blip, bloc.a, bloc.b, bloc.rang, type);
+    if (dessin) return dessin;
     noter(this.pertes, type >= 0xf01a && type <= 0xf01c ? 'emf' : 'image');
     return null;
   }

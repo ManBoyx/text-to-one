@@ -4,7 +4,7 @@ export const noter = (pertes: Pertes, quoi: string): void => void pertes.set(quo
 
 const PHRASES: [string, (n: number) => string][] = [
   ['smartart', (n) => `${n > 1 ? `${n} graphiques SmartArt ont été convertis` : 'Un graphique SmartArt a été converti'} en formes : leur texte et leur aspect sont gardés, mais plus leur disposition automatique.`],
-  ['emf', (n) => `${n > 1 ? `${n} images sont` : 'Une image est'} dans un format de dessin Windows (EMF ou WMF) que Text to One ne sait pas afficher.`],
+  ['emf', (n) => `${n > 1 ? `${n} images sont` : 'Une image est'} dans un format de dessin ancien (EMF, WMF ou PICT) que Text to One n'a pas su lire.`],
   ['image', (n) => `${n > 1 ? `${n} images manquent` : 'Une image manque'} dans le fichier ou ${n > 1 ? 'sont' : 'est'} dans un format inconnu.`],
   ['média', (n) => `${n > 1 ? `${n} sons ou vidéos` : 'Un son ou une vidéo'} n'${n > 1 ? 'ont' : 'a'} pas pu être repris (fichier extérieur ou format non lisible) : seule l'image reste.`],
   ['gros-média', () => 'Une vidéo ou un son de plus de 25 Mo n’a pas été repris : seule son image reste.'],

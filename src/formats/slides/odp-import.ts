@@ -16,6 +16,7 @@ import { MAX_OBJECTS, MAX_SLIDES, estVideTexte, nouvelId, sansVide, type Anim, t
 import { CÔTÉS_ODF, EFFETS_ODF, RÔLES, TRANSITIONS_ODF, retourner } from './odp-commun';
 import { chemin, formeDeLibreOffice, lireGéométrie, nombres } from './odp-geometrie';
 import { RIEN, Styles, hexOdf, lireThèmeOdf, type Aspect } from './odp-styles';
+import { dessinWindows } from './metafichiers';
 import { noter, phrasesDePerte, type Pertes } from './pertes';
 import { documentVide, estPied, objetDePlace } from './themes';
 import { nettoyerPolice, nettoyerPrésentation } from './ttp';
@@ -401,7 +402,7 @@ class LecteurOdp {
     }
     const images = enfants(e, 'image');
     if (images.length || objet) {
-      const src = images.map((i) => this.odf.image(i)).find(Boolean);
+      const src = images.map((i) => this.odf.image(i)).find(Boolean) ?? images.map((i) => { const o = this.fichiers[(attr(i, 'href') ?? '').replace(/^\.\//, '')]; return o ? dessinWindows(o) : null; }).find(Boolean);
       if (!src) { noter(this.pertes, images.some((i) => /\.(emf|wmf|svm)$/i.test(attr(i, 'href') ?? '')) ? 'emf' : 'image'); return null; }
       const { g } = a;
       const pc = (k: string): number | undefined => { const v = Number.parseFloat(g[k] ?? ''); return Number.isFinite(v) && v ? v : undefined; };
@@ -589,7 +590,7 @@ export function importerOdp(octets: Uint8Array): { doc: SlidesDoc; warnings: str
   const racineDesPages = premier(odf.contenu, 'body', 'presentation') ?? premier(odf.contenu, 'body', 'drawing');
   if (!racineDesPages) throw new FormatError(INVALIDE);
   let fichiers: Record<string, Uint8Array> = {};
-  if (signature(octets) === 'zip') try { fichiers = unzipSync(octets, { filter: (f) => /\.\w{2,4}$/.test(f.name) && !!mimeDeMédiaParExt(f.name.split('.').pop() ?? '') && f.originalSize <= MEDIA_MAX_BYTES * 2 }); } catch { fichiers = {}; }
+  if (signature(octets) === 'zip') try { fichiers = unzipSync(octets, { filter: (f) => /\.\w{2,4}$/.test(f.name) && (!!mimeDeMédiaParExt(f.name.split('.').pop() ?? '') || /\.(emf|wmf)$/i.test(f.name)) && f.originalSize <= MEDIA_MAX_BYTES * 2 }); } catch { fichiers = {}; }
   if (Object.keys(fichiers).length === 0 && descendants(odf.contenu, 'script').some((s) => (s.textContent ?? '').trim())) noter(pertes, 'macro');
 
   const doc = documentVide('simple');

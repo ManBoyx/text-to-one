@@ -4,6 +4,7 @@ import type { PaquetOoxml } from '../ooxml/paquet';
 import { CORRESPONDANCE, couleurDrawingML, type ThèmeOffice } from '../ooxml/couleurs';
 import { attr, attrNombre, descendants, enfants, estOui, premier } from '../xml';
 import { avecOpacité, lireCouleur, nuancer, écrireCouleur, type Couleur, type CouleurLue } from './couleurs';
+import { dessinWindows } from './metafichiers';
 import { sansVide, type Bullet, type Dash, type Fill, type GradientStop, type LevelStyle, type LineEnd, type NumStyle, type Paragraph, type Run, type RunStyle, type Shadow, type Stroke, type TextBody, type TextLayout } from './model';
 import { nettoyerLien, nettoyerPolice } from './ttp';
 
@@ -78,10 +79,20 @@ export function lireImage(l: Lecture, blip: Element | undefined): string | null 
   const svg = descendants(blip, 'svgBlip')[0];
   for (const e of [svg, blip]) {
     const r = l.p.relations(l.partie).get(attr(e, 'embed') ?? '');
-    const image = r && !r.externe ? l.p.image(r.cible) : null;
+    const image = r && !r.externe ? (l.p.image(r.cible) ?? dessinDuFichier(l, r.cible)) : null;
     if (image) return bicolore(image, premier(blip, 'duotone'), l);
   }
   return null;
+}
+
+const dessins = new WeakMap<object, Map<string, string | null>>();
+/** Un dessin Windows (EMF, WMF) du fichier, refait une seule fois en SVG. */
+function dessinDuFichier(l: Lecture, chemin: string): string | null {
+  if (!/\.(emf|wmf|emz|wmz)$/i.test(chemin) || !l.p.fichiers[chemin]) return null;
+  let faits = dessins.get(l.p);
+  if (!faits) dessins.set(l.p, (faits = new Map()));
+  if (!faits.has(chemin)) faits.set(chemin, dessinWindows(l.p.fichiers[chemin]));
+  return faits.get(chemin)!;
 }
 
 /** Une image en deux tons (les fonds de nombreux thèmes) : ses gris passent d'une couleur à l'autre. */
