@@ -4,6 +4,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { TableMap } from '@tiptap/pm/tables';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { MM_PAR_PX, estVide, nettoyerPage, remplirChamps, type Bande, type MiseEnPage } from '../../shared/mise-en-page';
+import { LÉGENDE } from '../../shared/renvois';
 import { cssDesStyles, nettoyerStyles } from '../../shared/styles-texte';
 import { el } from '../ui/dom';
 
@@ -428,12 +429,21 @@ export class MoteurDePages {
     });
     return sortie;
   }
+  /** Les légendes d'un genre (« Figure », « Tableau »), avec leur page. */
+  légendes(genre: string): { pos: number; niveau: number; texte: string; page: number }[] {
+    const sortie: { pos: number; niveau: number; texte: string; page: number }[] = [];
+    this.vue.state.doc.descendants((n, pos) => {
+      if (n.type.name === 'paragraph' && n.attrs.style === 'legende' && LÉGENDE.exec(n.textContent.trim())?.[1] === genre) sortie.push({ pos, niveau: 1, texte: n.textContent.trim(), page: this.pageDe(pos) });
+      return !n.isTextblock;
+    });
+    return sortie;
+  }
   /** Les sommaires suivent les titres et leurs pages. */
   private sommaires(): void {
     for (const nav of this.vue.dom.querySelectorAll<HTMLElement>('nav[data-sommaire]')) {
-      const entrées = this.titres(Number(nav.dataset.niveaux) || 3);
+      const entrées = nav.dataset.genre ? this.légendes(nav.dataset.genre) : this.titres(Number(nav.dataset.niveaux) || 3);
       const décalage = this.page.premierNumero - 1;
-      const clé = JSON.stringify([nav.dataset.titre, this.actif, entrées.map((e) => [e.texte, e.niveau, e.page + décalage])]);
+      const clé = JSON.stringify([nav.dataset.titre, nav.dataset.genre, this.actif, entrées.map((e) => [e.texte, e.niveau, e.page + décalage])]);
       if (nav.dataset.contenu === clé) { [...nav.querySelectorAll<HTMLElement>('li')].forEach((li, i) => (li.dataset.pos = String(entrées[i]?.pos))); continue; }
       nav.dataset.contenu = clé;
       const liste = el('ul');
@@ -443,7 +453,7 @@ export class MoteurDePages {
         li.append(el('span', 'sommaire-texte', e.texte), el('span', 'sommaire-points'), ...(this.actif ? [el('span', 'sommaire-page', String(e.page + décalage))] : []));
         liste.append(li);
       }
-      nav.replaceChildren(...(nav.dataset.titre ? [el('p', 'sommaire-titre', nav.dataset.titre)] : []), entrées.length ? liste : el('p', 'sommaire-vide', 'Donne le style « Titre 1 », « Titre 2 »… à tes titres : ils apparaîtront ici.'));
+      nav.replaceChildren(...(nav.dataset.titre ? [el('p', 'sommaire-titre', nav.dataset.titre)] : []), entrées.length ? liste : el('p', 'sommaire-vide', nav.dataset.genre ? 'Ajoute des légendes (Références > Légende) : elles apparaîtront ici.' : 'Donne le style « Titre 1 », « Titre 2 »… à tes titres : ils apparaîtront ici.'));
     }
   }
 

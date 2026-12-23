@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
+import { nomDAncre } from '../shared/renvois';
 import { bandeVide, nettoyerPage, pageParDéfaut, type Bande, type Commentaire, type MiseEnPage } from '../shared/mise-en-page';
 import { formuleValide } from '../shared/math';
 import { miseEnForme, type MiseEnFormeDeStyle, type StylesDuDocument } from '../shared/styles-texte';
@@ -52,6 +53,8 @@ interface Contexte {
   cités: Set<string>;
   ouverts: Set<string>;
   liens: (string | null)[];
+  /** Les repères auxquels mènent des liens du document. */
+  ancres: Set<string>;
   imagesIgnorées: number;
   largeurUtile: number;
   objets: boolean;
@@ -345,6 +348,21 @@ function lireVml(pict: Element, ctx: Contexte): EnLigne[] {
 
 interface Champ { instruction: string; phase: 'instruction' | 'résultat' }
 
+/** Où mène un champ de lien ou de renvoi ; undefined si ce n'en est pas un. */
+function adresseDuChamp(instruction: string): string | undefined {
+  if (/^\s*HYPERLINK/i.test(instruction)) {
+    const interne = /\\l\s+"([^"]+)"/i.exec(instruction)?.[1];
+    return /HYPERLINK\s+(?:\\[a-km-z]\s+)*"([^"]+)"/i.exec(instruction)?.[1] ?? (interne ? `#${interne}` : '');
+  }
+  const renvoi = /^\s*(?:PAGE|NOTE)?REF\s+([^\s\\]+).*\\h/i.exec(instruction)?.[1];
+  return renvoi && `#${renvoi}`;
+}
+/** Les repères que le document utilise vraiment : Word en pose partout pour lui-même. */
+const ancresVisées = (corps: Element): Set<string> => new Set([
+  ...descendants(corps, 'hyperlink').map((h) => attr(h, 'anchor') ?? ''),
+  ...descendants(corps, 'instrText').map((i) => adresseDuChamp(i.textContent ?? '')?.slice(1) ?? ''),
+].filter((a) => a && !a.startsWith('_Toc')));
+
 function lireExécution(course: Element, ctx: Contexte, héritées: Marque[], base: MiseEnFormeDeStyle, champs: Champ[]): EnLigne[] {
   const lien = ctx.liens[ctx.liens.length - 1];
   const dansLien = !!lien || héritées.some((m) => m.type === 'link');
@@ -371,10 +389,10 @@ function lireExécution(course: Element, ctx: Contexte, héritées: Marque[], ba
         if (type === 'begin') champs.push({ instruction: '', phase: 'instruction' });
         else if (type === 'separate' && champ) {
           champ.phase = 'résultat';
-          const href = /HYPERLINK\s+(?:\\[a-z]\s+)*"([^"]+)"/i.exec(champ.instruction)?.[1];
-          if (/^\s*HYPERLINK/i.test(champ.instruction)) ctx.liens.push(adresseSûre(href) ? href : null);
+          const href = adresseDuChamp(champ.instruction);
+          if (href !== undefined) ctx.liens.push(adresseSûre(href) ? href : null);
         } else if (type === 'end') {
-          if (champ?.phase === 'résultat' && /^\s*HYPERLINK/i.test(champ.instruction)) ctx.liens.pop();
+          if (champ?.phase === 'résultat' && adresseDuChamp(champ.instruction) !== undefined) ctx.liens.pop();
           champs.pop();
         }
         break;
@@ -416,7 +434,8 @@ function lireEnLigne(parent: Element, ctx: Contexte, héritées: Marque[], base:
       case 'r': sortie.push(...lireExécution(c, ctx, héritées, base, champs)); break;
       case 'hyperlink': {
         const relation = ctx.paquet.relations(ctx.chemin).get(attr(c, 'id') ?? '');
-        const href = relation?.externe ? relation.cible : undefined;
+        const interne = attr(c, 'anchor');
+        const href = relation?.externe ? relation.cible : interne ? `#${interne}` : undefined;
         sortie.push(...lireEnLigne(c, ctx, adresseSûre(href) ? [...héritées, { type: 'link', attrs: { href } }] : héritées, base, champs));
         break;
       }
@@ -485,6 +504,8 @@ function lireParagraphe(p: Element, ctx: Contexte): { élément: BlocÀPlat; dra
     const droit = attrNombre(ind, 'right') ?? attrNombre(ind, 'end');
     if (droit) attrs.retraitDroit = mm(droit);
   }
+  const ancre = ctx.ancres.size ? descendants(p, 'bookmarkStart').map((b) => attr(b, 'name') ?? '').find((a) => ctx.ancres.has(a)) : undefined;
+  if (nomDAncre(ancre)) attrs.ancre = ancre;
   const fond = attr(premier(pPr, 'shd'), 'fill');
   if (/^[0-9a-f]{6}$/i.test(fond ?? '') && fond!.toUpperCase() !== 'FFFFFF') attrs.fond = `#${fond!.toLowerCase()}`;
   const bordure = bordureDe(pPr);
@@ -672,7 +693,8 @@ function lireBlocs(conteneur: Element | Element[], ctx: Contexte): Noeud[] {
   const sommaire = (instruction: string, titre: string | null) => {
     if (titreDeSommaire !== null) éléments.pop(); // le titre fait partie du sommaire
     const niveaux = Number(/\\o\s+"\d-(\d)"/.exec(instruction)?.[1]) || 3;
-    bloc([{ type: 'sommaire', attrs: { titre: titre ?? titreDeSommaire ?? '', niveaux: Math.min(6, niveaux) } }]);
+    const genre = /\\[ca]\s+"([^"]{1,40})"/.exec(instruction)?.[1].replace(/_/g, ' '); // une liste de légendes
+    bloc([{ type: 'sommaire', attrs: { titre: titre ?? titreDeSommaire ?? '', niveaux: Math.min(6, niveaux), ...(genre ? { genre } : {}) } }]);
     titreDeSommaire = null;
   };
   const instructions = (e: Element) => descendants(e, 'instrText').map((i) => i.textContent ?? '').join('');
@@ -886,7 +908,7 @@ export function importDocx(octets: Uint8Array): ImportResult {
     niveauDeListe: lireNumérotation(paquet.racine(voisine('numbering', 'word/numbering.xml') ?? '')),
     notes: { footnoteReference: lireNotes(paquet.racine(voisine('footnotes', 'word/footnotes.xml') ?? '')), endnoteReference: lireNotes(paquet.racine(voisine('endnotes', 'word/endnotes.xml') ?? '')) },
     commentaires: lireCommentaires(paquet, chemin),
-    cités: new Set(), ouverts: new Set(), liens: [], imagesIgnorées: 0, largeurUtile: 605, objets: false, profondeur: 0,
+    cités: new Set(), ouverts: new Set(), liens: [], ancres: ancresVisées(corps), imagesIgnorées: 0, largeurUtile: 605, objets: false, profondeur: 0,
   };
   const warnings: string[] = [];
 

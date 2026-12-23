@@ -1,7 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
 import {
-  AlignmentType, BorderStyle, CommentRangeEnd, CommentRangeStart, CommentReference, DeletedTextRun, Document, ExternalHyperlink, Footer, FootnoteReferenceRun, Header, HeadingLevel,
-  HorizontalPositionAlign, HorizontalPositionRelativeFrom, ImageRun, InsertedTextRun, LevelFormat, LineRuleType, Math as MathWord, Packer, PageBreak as SautDePage, PageNumber, Paragraph,
+  AlignmentType, Bookmark, BorderStyle, CommentRangeEnd, CommentRangeStart, CommentReference, DeletedTextRun, Document, ExternalHyperlink, Footer, FootnoteReferenceRun, Header, HeadingLevel,
+  HorizontalPositionAlign, HorizontalPositionRelativeFrom, ImageRun, InsertedTextRun, InternalHyperlink, LevelFormat, LineRuleType, Math as MathWord, Packer, PageBreak as SautDePage, PageNumber, Paragraph,
   RelativeHorizontalPosition, SectionType, ShadingType, SimpleField, Tab, TabStopType, Table, TableAnchorType, TableCell, TableOfContents, TableRow, TextRun, TextWrappingSide, TextWrappingType, UnderlineType,
   VerticalAlignTable, VerticalPositionRelativeFrom, WidthType,
   type IBaseParagraphStyleOptions, type IBorderOptions, type ICommentOptions, type IParagraphOptions, type IRunOptions, type ISectionOptions,
@@ -11,13 +11,14 @@ import { dataUrlToBytes, readImageSize } from './images';
 import { genreDeAdresse } from '../shared/media';
 import { estVide, nettoyerCommentaires, nettoyerPage, type Bande, type Commentaire, type MiseEnPage } from '../shared/mise-en-page';
 import { STYLES, listeDesStyles, miseEnForme, nettoyerStyles, type MiseEnFormeDeStyle, type StylesDuDocument } from '../shared/styles-texte';
+import { LÉGENDE, ancreDuLien, nomDAncre } from '../shared/renvois';
 import { entréesDuSommaire } from '../shared/toc';
 import { formuleEnWord } from './math-docx';
 import { échapper } from './xml';
 
 type Noeud = JSONContent;
 type Bloc = Paragraph | Table | TableOfContents;
-type EnLigne = TextRun | ExternalHyperlink | ImageRun | MathWord | InsertedTextRun | DeletedTextRun | FootnoteReferenceRun | CommentRangeStart | CommentRangeEnd;
+type EnLigne = TextRun | ExternalHyperlink | InternalHyperlink | Bookmark | SimpleField | ImageRun | MathWord | InsertedTextRun | DeletedTextRun | FootnoteReferenceRun | CommentRangeStart | CommentRangeEnd;
 
 const TWIPS_PAR_MM = 1440 / 25.4;
 const twips = (mm: number): number => Math.round(mm * TWIPS_PAR_MM);
@@ -229,6 +230,8 @@ function formuleWord(noeud: Noeud): EnLigne {
 
 function enLigne(noeud: Noeud, ctx: Contexte): EnLigne[] {
   const sortie: EnLigne[] = [];
+  const repère = nomDAncre(noeud.attrs?.ancre);
+  if (repère) sortie.push(new Bookmark({ id: repère, children: [] }));
   for (const c of enfants(noeud)) {
     const portées = (c.marks ?? []).flatMap((m) => (m.type === 'commentaire' ? [ctx.portées.get(String(m.attrs?.id))].filter((p) => !!p) : []));
     for (const p of portées) if (p.premier === c) sortie.push(new CommentRangeStart(p.numéro));
@@ -241,8 +244,15 @@ function enLigne(noeud: Noeud, ctx: Contexte): EnLigne[] {
         const texte = (c.text ?? '').replace(/\t/g, ' ');
         sortie.push(révision.type === 'insertion' ? new InsertedTextRun({ ...options, ...signature, text: texte }) : new DeletedTextRun({ ...options, ...signature, text: texte }));
       } else {
-        const course = segmentDeTexte(c.text ?? '', options);
-        sortie.push(typeof href === 'string' ? new ExternalHyperlink({ link: href, children: [course] }) : course);
+        const légende = noeud.attrs?.style === 'legende' && c === noeud.content?.[0] && !href ? LÉGENDE.exec(c.text ?? '') : null;
+        const ancre = ancreDuLien(href);
+        if (légende) {
+          // Un vrai champ de légende : Word sait ainsi refaire la liste des figures.
+          sortie.push(new TextRun({ ...options, text: `${légende[1]} ` }), new SimpleField(` SEQ ${légende[1].replace(/ /g, '_')} \\* ARABIC `, légende[3]), segmentDeTexte(c.text!.slice(légende[0].length), options));
+        } else {
+          const course = segmentDeTexte(c.text ?? '', options);
+          sortie.push(ancre ? new InternalHyperlink({ anchor: ancre, children: [course] }) : typeof href === 'string' ? new ExternalHyperlink({ link: href, children: [course] }) : course);
+        }
       }
     } else if (c.type === 'hardBreak') {
       sortie.push(new TextRun({ break: 1 }));
@@ -445,9 +455,10 @@ function blocs(noeuds: Noeud[], ctx: Contexte, extra: Partial<IParagraphOptions>
       case 'sommaire': {
         const niveaux = Number(n.attrs?.niveaux) || 3;
         const titre = String(n.attrs?.titre ?? '');
+        const genre = n.attrs?.genre ? String(n.attrs.genre).replace(/ /g, '_') : '';
         return [
           ...(titre ? [new Paragraph({ style: 'TOCHeading', children: [new TextRun({ text: titre, bold: true, size: 28 })] })] : []),
-          new TableOfContents(titre || 'Sommaire', { hyperlink: true, headingStyleRange: `1-${niveaux}`, cachedEntries: entréesDuSommaire(ctx.doc, n).map((e) => ({ title: e.titre, level: e.niveau, ...(e.page ? { page: e.page } : {}) })) }),
+          new TableOfContents(titre || 'Sommaire', { hyperlink: true, ...(genre ? { captionLabelIncludingNumbers: genre } : { headingStyleRange: `1-${niveaux}` }), cachedEntries: entréesDuSommaire(ctx.doc, n).map((e) => ({ title: e.titre, level: e.niveau, ...(e.page ? { page: e.page } : {}) })) }),
         ];
       }
       default:

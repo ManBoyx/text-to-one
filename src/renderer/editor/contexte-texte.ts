@@ -3,7 +3,7 @@ import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import type { Bridge } from '../../shared/bridge';
 import { proposer, type LigneDeContexte } from '../ui/contexte';
 import { runAction, type EditorUi } from './actions';
-import { changerNoeud, noeudAutour } from './commandes-texte';
+import { changerNoeud, noeudAutour, suivreLien } from './commandes-texte';
 import { ouvrirImage, ouvrirNote, ouvrirParagraphe, ouvrirPolice, ouvrirSommaire, ouvrirZone } from './fenetres-texte';
 
 /** Le clic droit dans le document : ce qu'on peut faire de l'endroit visé, ajouté au menu du système. */
@@ -38,7 +38,7 @@ export function brancherClicDroit(éditeur: Editor, zone: HTMLElement, bridge: B
     else if (choisi === 'sommaire') lignes.push({ libellé: 'Réglages du sommaire…', faire: () => void ouvrirSommaire(éditeur) }, { libellé: 'Supprimer le sommaire', faire: () => c().deleteSelection().run() });
     else {
       const lien = éditeur.isActive('link') ? String(éditeur.getAttributes('link').href ?? '') : '';
-      if (lien) lignes.push({ libellé: 'Ouvrir le lien', faire: () => bridge.openExternal(lien) }, { libellé: 'Modifier le lien…', faire: () => void runAction('insert:link', éditeur, ui) }, { libellé: 'Retirer le lien', faire: () => c().extendMarkRange('link').unsetLink().run() }, null);
+      if (lien) lignes.push({ libellé: 'Ouvrir le lien', faire: () => suivreLien(éditeur, lien, bridge) }, { libellé: 'Modifier le lien…', faire: () => void runAction('insert:link', éditeur, ui) }, { libellé: 'Retirer le lien', faire: () => c().extendMarkRange('link').unsetLink().run() }, null);
       if (éditeur.isActive('table')) {
         lignes.push(
           { libellé: 'Insérer', sous: [{ libellé: 'Ligne au-dessus', faire: () => c().addRowBefore().run() }, { libellé: 'Ligne en dessous', faire: () => c().addRowAfter().run() }, { libellé: 'Colonne à gauche', faire: () => c().addColumnBefore().run() }, { libellé: 'Colonne à droite', faire: () => c().addColumnAfter().run() }] },

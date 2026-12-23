@@ -1,3 +1,4 @@
+import { ancreDuLien } from '../shared/renvois';
 import type { JSONContent } from '@tiptap/core';
 
 /** Un bloc ordinaire, ou un paragraphe de liste avec son niveau : Word, RTF et .doc écrivent les listes à plat. */
@@ -56,7 +57,7 @@ export function fusionnerTextes(noeuds: JSONContent[]): JSONContent[] {
 }
 
 /** Une adresse de lien qu'on accepte dans un document : jamais « javascript: » ni un fichier local. */
-export const adresseSûre = (href: unknown): href is string => typeof href === 'string' && href.length < 4000 && /^(https?:|mailto:|tel:)/i.test(href);
+export const adresseSûre = (href: unknown): href is string => typeof href === 'string' && href.length < 4000 && (/^(https?:|mailto:|tel:)/i.test(href) || ancreDuLien(href) !== null);
 
 export const documentVide = (): JSONContent => ({ type: 'doc', content: [{ type: 'paragraph' }] });
 export const enDocument = (blocs: JSONContent[]): JSONContent => (blocs.length ? { type: 'doc', content: blocs } : documentVide());

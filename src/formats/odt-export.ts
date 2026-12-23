@@ -3,6 +3,7 @@ import { formuleEnMathML } from '../shared/math';
 import { genreDeAdresse } from '../shared/media';
 import { estVide, nettoyerCommentaires, nettoyerPage, type Bande, type Commentaire, type MiseEnPage } from '../shared/mise-en-page';
 import { listeDesStyles, miseEnForme, nettoyerStyles, type MiseEnFormeDeStyle, type StylesDuDocument } from '../shared/styles-texte';
+import { LÉGENDE, nomDAncre } from '../shared/renvois';
 import { entréesDuSommaire } from '../shared/toc';
 import { couleurEnHex, demiPoints } from './docx-export';
 import { dataUrlToBytes, readImageSize } from './images';
@@ -70,6 +71,7 @@ class Écriture {
   private readonly listes = new Map<string, string>();
   private readonly fins = new Map<string, Noeud>();
   private readonly commencés = new Set<string>();
+  readonly séquences = new Set<string>();
   readonly révisions: string[] = [];
   private objets = 0;
   private notes = 0;
@@ -226,8 +228,19 @@ class Écriture {
     const r = attributsDeParagraphe({ ...(contexte.serré ? { avant: 0, apres: 0 } : {}), ...Object.fromEntries(Object.entries(a).filter(([, v]) => v !== null)), alignement: a.textAlign, interligne: a.lineHeight });
     if (contexte.saut) r.push('fo:break-before="page"');
     const style = r.length ? this.auto('paragraph', 'P', enParagraphe(r), parent) : parent;
-    const texte = this.enLigne(n);
+    const ancre = nomDAncre(a.ancre);
+    const texte = (ancre ? `<text:bookmark text:name="${échapper(ancre)}"/>` : '') + (a.style === 'legende' ? this.légende(n) : this.enLigne(n));
     return n.type === 'heading' ? `<text:h text:style-name="${style}" text:outline-level="${niveau}">${texte}</text:h>` : `<text:p text:style-name="${style}">${texte}</text:p>`;
+  }
+
+  /** « Figure 2. … » : le numéro est une séquence, pour que LibreOffice sache refaire la liste des figures. */
+  private légende(n: Noeud): string {
+    const [premier, ...reste] = enfants(n);
+    const l = premier?.type === 'text' && !premier.marks?.length ? LÉGENDE.exec(premier.text ?? '') : null;
+    if (!l) return this.enLigne(n);
+    this.séquences.add(l[1]);
+    const numéro = `<text:sequence text:ref-name="ref${échapper(l[1].replace(/ /g, ''))}${l[3]}" text:name="${échapper(l[1])}" text:formula="ooow:${échapper(l[1])}+1" style:num-format="1">${l[3]}</text:sequence>`;
+    return `${échapper(l[1])} ${numéro}${this.enLigne({ ...n, content: [{ type: 'text', text: premier.text!.slice(l[0].length) }, ...reste] })}`;
   }
 
   private liste(n: Noeud, niveau: number): string {
@@ -295,11 +308,20 @@ class Écriture {
   private sommaire(n: Noeud): string {
     const niveaux = Number(n.attrs?.niveaux) || 3;
     const titre = String(n.attrs?.titre ?? '');
+    const genre = n.attrs?.genre ? String(n.attrs.genre) : '';
     const droite = mmEnCm(this.page.largeur - this.page.marges.gauche - this.page.marges.droite);
     const styleDEntrée = (niveau: number) => this.auto('paragraph', 'P', enParagraphe([`fo:margin-left="${(niveau - 1) * 0.5}cm" fo:margin-top="0pt" fo:margin-bottom="2pt"`], `<style:tab-stops><style:tab-stop style:position="${droite}" style:type="right" style:leader-style="dotted" style:leader-text="."/></style:tab-stops>`), 'Standard');
     const styleDeTitre = this.auto('paragraph', 'P', '<style:text-properties fo:font-size="14pt" fo:font-weight="bold"/>', 'Standard');
     const modèle = Array.from({ length: niveaux }, (_, i) => `<text:table-of-content-entry-template text:outline-level="${i + 1}" text:style-name="${styleDEntrée(i + 1)}"><text:index-entry-text/><text:index-entry-tab-stop style:type="right" style:leader-char="."/><text:index-entry-page-number/></text:table-of-content-entry-template>`).join('');
-    return `<text:table-of-content text:name="Sommaire" text:protected="false"><text:table-of-content-source text:outline-level="${niveaux}"><text:index-title-template text:style-name="${styleDeTitre}">${échapper(titre)}</text:index-title-template>${modèle}</text:table-of-content-source><text:index-body>${titre ? `<text:index-title text:name="Sommaire_Titre"><text:p text:style-name="${styleDeTitre}">${échapper(titre)}</text:p></text:index-title>` : ''}${entréesDuSommaire(this.doc, n).map((e) => `<text:p text:style-name="${styleDEntrée(e.niveau)}">${espaces(e.titre)}<text:tab/>${e.page ?? ''}</text:p>`).join('')}</text:index-body></text:table-of-content>`;
+    if (genre) {
+      const [balise, entrées] = genre === 'Tableau' ? ['table-index', this.lignesDeSommaire(n, styleDEntrée)] : ['illustration-index', this.lignesDeSommaire(n, styleDEntrée)];
+      const modèleDEntrée = `<text:${balise}-entry-template text:style-name="${styleDEntrée(1)}"><text:index-entry-text/><text:index-entry-tab-stop style:type="right" style:leader-char="."/><text:index-entry-page-number/></text:${balise}-entry-template>`;
+      return `<text:${balise} text:name="Liste ${échapper(genre)}" text:protected="false"><text:${balise}-source text:caption-sequence-name="${échapper(genre)}" text:caption-sequence-format="text"><text:index-title-template text:style-name="${styleDeTitre}">${échapper(titre)}</text:index-title-template>${modèleDEntrée}</text:${balise}-source><text:index-body>${titre ? `<text:index-title text:name="Liste ${échapper(genre)} titre"><text:p text:style-name="${styleDeTitre}">${échapper(titre)}</text:p></text:index-title>` : ''}${entrées}</text:index-body></text:${balise}>`;
+    }
+    return `<text:table-of-content text:name="Sommaire" text:protected="false"><text:table-of-content-source text:outline-level="${niveaux}"><text:index-title-template text:style-name="${styleDeTitre}">${échapper(titre)}</text:index-title-template>${modèle}</text:table-of-content-source><text:index-body>${titre ? `<text:index-title text:name="Sommaire_Titre"><text:p text:style-name="${styleDeTitre}">${échapper(titre)}</text:p></text:index-title>` : ''}${this.lignesDeSommaire(n, styleDEntrée)}</text:index-body></text:table-of-content>`;
+  }
+  private lignesDeSommaire(n: Noeud, style: (niveau: number) => string): string {
+    return entréesDuSommaire(this.doc, n).map((e) => `<text:p text:style-name="${style(e.niveau)}">${espaces(e.titre)}<text:tab/>${e.page ?? ''}</text:p>`).join('');
   }
 
   blocs(noeuds: Noeud[], serré = false): string {
@@ -397,7 +419,7 @@ export function exporterOdt(doc: Noeud, titre: string): Uint8Array {
     : `<style:master-page style:name="Standard" style:page-layout-name="pm1">${bandes}</style:master-page>`;
   return e.paquet.construire({
     titre,
-    contenu: `<office:automatic-styles>${e.stylesAutomatiques()}</office:automatic-styles><office:body><office:text>${e.révisions.length || doc.attrs?.suivi === true ? `<text:tracked-changes text:track-changes="${doc.attrs?.suivi === true}">${e.révisions.join('')}</text:tracked-changes>` : ''}${corps}</office:text></office:body>`,
+    contenu: `<office:automatic-styles>${e.stylesAutomatiques()}</office:automatic-styles><office:body><office:text>${e.révisions.length || doc.attrs?.suivi === true ? `<text:tracked-changes text:track-changes="${doc.attrs?.suivi === true}">${e.révisions.join('')}</text:tracked-changes>` : ''}${e.séquences.size ? `<text:sequence-decls>${[...e.séquences].map((x) => `<text:sequence-decl text:display-outline-level="0" text:name="${échapper(x)}"/>`).join('')}</text:sequence-decls>` : ''}${corps}</office:text></office:body>`,
     styles: `<office:styles>${stylesCommuns(e.styles)}</office:styles><office:automatic-styles>${mise('pm1', true)}${mise('pm2', false)}${taquets}</office:automatic-styles><office:master-styles>${maîtresses}</office:master-styles>`,
   });
 }

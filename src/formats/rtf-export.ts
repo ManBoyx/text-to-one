@@ -2,6 +2,7 @@ import type { JSONContent } from '@tiptap/core';
 import { genreDeAdresse } from '../shared/media';
 import { estVide, nettoyerPage, type Bande, type MiseEnPage } from '../shared/mise-en-page';
 import { listeDesStyles, miseEnForme, nettoyerStyles, type MiseEnFormeDeStyle, type StylesDuDocument } from '../shared/styles-texte';
+import { LÉGENDE, ancreDuLien, nomDAncre } from '../shared/renvois';
 import { entréesDuSommaire } from '../shared/toc';
 import { couleurEnHex, demiPoints } from './docx-export';
 import { dataUrlToBytes, readImageSize } from './images';
@@ -121,12 +122,15 @@ class Écriture {
   }
 
   private enLigne(n: Noeud): string {
-    return enfants(n).map((c) => {
+    const repère = nomDAncre(n.attrs?.ancre);
+    return (repère ? `{\\*\\bkmkstart ${texte(repère)}}{\\*\\bkmkend ${texte(repère)}}` : '') + enfants(n).map((c) => {
       if (c.type === 'text') {
         const href = c.marks?.find((m) => m.type === 'link')?.attrs?.href;
         const forme = this.marques(c.marks);
+        const l = n.attrs?.style === 'legende' && c === n.content?.[0] && !c.marks?.length ? LÉGENDE.exec(c.text ?? '') : null;
+        if (l) return `{${texte(l[1])} }{\\field{\\*\\fldinst SEQ ${texte(l[1].replace(/ /g, '_'))} \\\\* ARABIC}{\\fldrslt ${l[3]}}}{${texte(c.text!.slice(l[0].length))}}`;
         const corps = `{${forme}${forme ? ' ' : ''}${texte(c.text ?? '')}}`;
-        return typeof href === 'string' ? `{\\field{\\*\\fldinst HYPERLINK "${texte(href)}"}{\\fldrslt{\\ul\\cf${this.couleur('#0563c1')} ${corps}}}}` : corps;
+        return typeof href === 'string' ? `{\\field{\\*\\fldinst HYPERLINK ${ancreDuLien(href) ? `\\\\l "${texte(href.slice(1))}"` : `"${texte(href)}"`}}{\\fldrslt{\\ul\\cf${this.couleur('#0563c1')} ${corps}}}}` : corps;
       }
       if (c.type === 'hardBreak') return '\\line ';
       if (c.type === 'image') return this.image(c);
@@ -244,7 +248,7 @@ class Écriture {
         case 'sommaire': {
           const titre = String(n.attrs?.titre ?? '');
           const lignes = entréesDuSommaire(this.doc, n).map((e) => `\\pard\\plain\\tqr\\tldot\\tx${this.largeurUtile}\\li${(e.niveau - 1) * 284}\\sa40\\f0\\fs${Math.round((miseEnForme('normal', this.styles).taille ?? 12) * 2)} ${texte(e.titre)}\\tab ${e.page ?? ''}`);
-          return `${titre ? `${this.entête({ type: 'paragraph' })}{\\b\\fs28 ${texte(titre)}}\\par\n` : ''}{\\field{\\*\\fldinst TOC \\\\o "1-${Number(n.attrs?.niveaux) || 3}" \\\\h}{\\fldrslt ${lignes.join('\\par\n')}}}\\par\n`;
+          return `${titre ? `${this.entête({ type: 'paragraph' })}{\\b\\fs28 ${texte(titre)}}\\par\n` : ''}{\\field{\\*\\fldinst TOC ${n.attrs?.genre ? `\\\\c "${texte(String(n.attrs.genre).replace(/ /g, '_'))}"` : `\\\\o "1-${Number(n.attrs?.niveaux) || 3}"`} \\\\h}{\\fldrslt ${lignes.join('\\par\n')}}}\\par\n`;
         }
         case 'mathBlock': return `${this.entête({ type: 'paragraph', attrs: { textAlign: 'center' } }, tableau)}${texte(String(n.attrs?.latex ?? ''))}\\par\n`;
         case 'media': return `${this.entête({ type: 'paragraph' }, tableau)}{\\i ${texte(`[${genreDeAdresse(String(n.attrs?.src ?? '')) === 'video' ? 'vidéo' : 'audio'} : ${String(n.attrs?.title ?? '') || 'sans titre'}]`)}}\\par\n`;

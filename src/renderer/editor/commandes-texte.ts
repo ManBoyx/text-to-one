@@ -2,6 +2,8 @@ import { Extension, InputRule, type Editor } from '@tiptap/core';
 import type { Mark } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { nettoyerPage, type AttributsDeParagraphe, type MiseEnPage } from '../../shared/mise-en-page';
+import type { Bridge } from '../../shared/bridge';
+import { LÉGENDE, ancreDeTitre, ancreDuLien, nomDAncre } from '../../shared/renvois';
 import { miseEnForme, nettoyerStyles, type MiseEnFormeDeStyle, type StylesDuDocument } from '../../shared/styles-texte';
 import { nomDePolice } from '../ui/polices';
 import { préférences } from '../ui/preferences';
@@ -208,13 +210,79 @@ export function changerTaille(éditeur: Editor, sens: 1 | -1): boolean {
 /** Écrit « Figure 3. » (ou « Tableau 3. ») sous l'image ou le tableau choisi. */
 export function insérerLégende(éditeur: Editor, genre: 'Figure' | 'Tableau'): void {
   const { doc, selection } = éditeur.state;
+  const après = selection.$from.depth ? selection.$from.after(1) : selection.to;
   let n = 1;
+  const suivantes: { de: number; à: number; numéro: number }[] = [];
   doc.descendants((p, pos) => {
-    if (p.attrs.style === 'legende' && pos < selection.from && p.textContent.startsWith(genre)) n++;
+    const l = p.type.name === 'paragraph' && p.attrs.style === 'legende' ? LÉGENDE.exec(p.textContent) : null;
+    if (l?.[1] === genre) {
+      if (pos < après) n = Number(l[3]) + 1;
+      else suivantes.push({ de: pos + 1 + l[1].length + l[2].length, à: pos + 1 + l[0].length, numéro: Number(l[3]) });
+    }
     return !p.isTextblock;
   });
-  const après = selection.$from.depth ? selection.$from.after(1) : selection.to;
-  éditeur.chain().focus().insertContentAt(après, { type: 'paragraph', attrs: { style: 'legende' }, content: [{ type: 'text', text: `${genre} ${n}. ` }] }).run();
+  éditeur
+    .chain()
+    .focus()
+    .command(({ tr, state }) => {
+      // Les légendes suivantes de même genre avancent d'un numéro, si elles suivaient bien celle-ci.
+      if (suivantes[0]?.numéro === n) for (const s of [...suivantes].reverse()) tr.replaceWith(s.de, s.à, state.schema.text(String(s.numéro + 1), doc.resolve(s.de).marks()));
+      return true;
+    })
+    .insertContentAt(après, { type: 'paragraph', attrs: { style: 'legende' }, content: [{ type: 'text', text: `${genre} ${n}. ` }] })
+    .run();
+}
+
+// ---------- Renvois ----------
+
+export interface Cible { pos: number; texte: string; genre: 'titre' | 'légende'; niveau: number }
+/** Les titres et les légendes : tout ce à quoi un lien du document peut mener. */
+export function ciblesDuDocument(éditeur: Editor): Cible[] {
+  const sortie: Cible[] = [];
+  éditeur.state.doc.descendants((n, pos) => {
+    const texte = n.isTextblock ? n.textContent.trim() : '';
+    if (texte && n.type.name === 'heading') sortie.push({ pos, texte, genre: 'titre', niveau: Number(n.attrs.level) });
+    else if (texte && n.attrs.style === 'legende') sortie.push({ pos, texte, genre: 'légende', niveau: 1 });
+    return !n.isTextblock;
+  });
+  return sortie;
+}
+/** Fait de la sélection un lien vers ce titre ou cette légende ; sans sélection, écrit son nom. */
+export function lierVers(éditeur: Editor, cible: Cible): void {
+  const { state, view } = éditeur;
+  const noeud = state.doc.nodeAt(cible.pos);
+  if (!noeud) return;
+  const { from, to, empty } = state.selection;
+  const ancre = nomDAncre(noeud.attrs.ancre) ?? `repere_${Math.random().toString(36).slice(2, 10)}`;
+  const tr = state.tr;
+  if (noeud.attrs.ancre !== ancre) tr.setNodeAttribute(cible.pos, 'ancre', ancre);
+  const lien = state.schema.marks.link.create({ href: `#${ancre}` });
+  const nom = cible.genre === 'légende' ? (LÉGENDE.exec(cible.texte)?.[0] ?? cible.texte) : cible.texte;
+  if (empty) tr.insert(from, state.schema.text(nom, [...(state.storedMarks ?? state.selection.$from.marks()).filter((m) => m.type !== lien.type), lien])).removeStoredMark(lien.type);
+  else tr.addMark(from, to, lien);
+  view.dispatch(tr);
+  view.focus();
+}
+/** Va au repère d'un lien « #nom » : celui qui porte ce nom, sinon le titre qui s'écrit ainsi (Markdown, pages web). */
+export function allerÀLAncre(éditeur: Editor, nom: string): boolean {
+  let trouvé = -1;
+  let titre = -1;
+  éditeur.state.doc.descendants((n, pos) => {
+    if (trouvé < 0 && n.attrs.ancre === nom) trouvé = pos;
+    if (titre < 0 && n.type.name === 'heading' && ancreDeTitre(n.textContent) === nom) titre = pos;
+    return trouvé < 0 && !n.isTextblock;
+  });
+  const pos = trouvé >= 0 ? trouvé : titre;
+  if (pos < 0) return false;
+  const { tr } = éditeur.state;
+  éditeur.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(pos + 1))).scrollIntoView());
+  éditeur.view.focus();
+  return true;
+}
+export function suivreLien(éditeur: Editor, href: string, bridge: Pick<Bridge, 'openExternal'>): void {
+  const nom = ancreDuLien(href);
+  if (nom) allerÀLAncre(éditeur, nom);
+  else bridge.openExternal(href);
 }
 
 export interface Statistiques { pages: number; mots: number; signes: number; sansEspaces: number; paragraphes: number; minutes: number }

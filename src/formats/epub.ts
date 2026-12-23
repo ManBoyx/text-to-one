@@ -71,8 +71,13 @@ export function exporterEpub(doc: JSONContent, titre: string): Uint8Array {
   // Combien de titres il y a jusqu'à la fin de chaque chapitre : le sommaire doit viser le bon fichier.
   const titresDe = (n: JSONContent): number => (n.type === 'heading' ? 1 : (n.content ?? []).reduce((s, c) => s + titresDe(c), 0));
   const jusquÀ = chapitres.map((_, i) => chapitres.slice(0, i + 1).reduce((s, c) => s + c.blocs.reduce((t, b) => t + titresDe(b), 0), 0));
+  const porte = (n: JSONContent, nom: string): boolean => n.attrs?.ancre === nom || (n.content ?? []).some((x) => porte(x, nom));
+  const adresseDeLAncre = (nom: string): string => {
+    const k = chapitres.findIndex((c) => c.blocs.some((b) => porte(b, nom)));
+    return k < 0 ? 'nav.xhtml' : `chapitre${k + 1}.xhtml#${nom}`;
+  };
   const enXhtml = (c: { titre: string; blocs: JSONContent[] }): string => {
-    const { page, notes } = enPageWeb(doc, c.blocs, { premièreNote, adresseDuTitre: (rang) => { const k = chapitres.findIndex((_, x) => rang <= jusquÀ[x]); return `chapitre${k + 1}.xhtml#titre-${rang - (jusquÀ[k - 1] ?? 0)}`; } });
+    const { page, notes } = enPageWeb(doc, c.blocs, { premièreNote, adresseDeLAncre, adresseDuTitre: (rang) => { const k = chapitres.findIndex((_, x) => rang <= jusquÀ[x]); return `chapitre${k + 1}.xhtml#titre-${rang - (jusquÀ[k - 1] ?? 0)}`; } });
     premièreNote = notes;
     for (const img of page.body.querySelectorAll('img')) {
       const src = img.getAttribute('src') ?? '';

@@ -124,7 +124,7 @@ describe('import Word', () => {
     );
     expect(marquesDe(doc, 'sûr')).toEqual([{ type: 'link', attrs: { href: 'https://exemple.fr/page' } }]);
     expect(marquesDe(doc, 'piège')).toEqual([]);
-    expect(marquesDe(doc, 'interne')).toEqual([]);
+    expect(marquesDe(doc, 'interne')).toEqual([{ type: 'link', attrs: { href: '#titre' } }]);
   });
 
   it('reconstruit les listes à puces, numérotées et imbriquées', () => {

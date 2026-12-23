@@ -2,6 +2,7 @@ import type { JSONContent } from '@tiptap/core';
 import { genreDeAdresse } from '../shared/media';
 import { nettoyerPage } from '../shared/mise-en-page';
 import { cssDesStyles, nettoyerStyles } from '../shared/styles-texte';
+import { ancreDeTitre } from '../shared/renvois';
 import { entréesDuSommaire } from '../shared/toc';
 import { enPageWeb, pourLecture } from './page-web';
 
@@ -152,8 +153,6 @@ function mdTableau(table: Noeud): string[] {
   return [écrire(lignes[0]), `| ${Array(largeur).fill('---').join(' | ')} |`, ...lignes.slice(1).map(écrire)];
 }
 
-/** L'ancre que GitHub et les autres donnent à un titre. */
-const ancre = (t: string): string => t.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-');
 
 function mdBloc(n: Noeud): string[] {
   switch (n.type) {
@@ -167,7 +166,7 @@ function mdBloc(n: Noeud): string[] {
     case 'colonnes':
       return mdBlocs(enfants(n));
     case 'sommaire':
-      return [...(n.attrs?.titre ? [`**${échapperMd(String(n.attrs.titre))}**`, ''] : []), ...entréesDuSommaire(entier, n).map((e) => `${'  '.repeat(e.niveau - 1)}- [${échapperMd(e.titre)}](#${ancre(e.titre)})`)];
+      return [...(n.attrs?.titre ? [`**${échapperMd(String(n.attrs.titre))}**`, ''] : []), ...entréesDuSommaire(entier, n).map((e) => `${'  '.repeat(e.niveau - 1)}- ${n.attrs?.genre ? échapperMd(e.titre) : `[${échapperMd(e.titre)}](#${ancreDeTitre(e.titre)})`}`)];
     case 'codeBlock':
       return ['```' + String(n.attrs?.language ?? ''), ...enfants(n).map((c) => c.text ?? '').join('').split('\n'), '```'];
     case 'bulletList':

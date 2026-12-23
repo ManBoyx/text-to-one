@@ -17,7 +17,7 @@ import { créerZoom, zoomerÀLaMolette } from '../ui/zoom';
 import { kindDExport } from '../../shared/bridge';
 import { setTheme } from '../ui/theme';
 import { showNotice } from '../ui/toast';
-import { Frappe, Pinceau, statistiques } from './commandes-texte';
+import { Frappe, Pinceau, statistiques, suivreLien } from './commandes-texte';
 import { brancherClicDroit } from './contexte-texte';
 import { ouvrirMiseEnPage, ouvrirNote } from './fenetres-texte';
 import { Lecture } from './lecture';
@@ -68,7 +68,7 @@ function documentComplet(éditeur: Editor): JSONContent {
       if (!calculé) moteur.calculer();
       calculé = true;
       const décalage = moteur.page.premierNumero - 1;
-      n.attrs = { ...n.attrs, entrees: moteur.titres(Number(n.attrs?.niveaux) || 3).map((t) => ({ titre: t.texte, niveau: t.niveau, page: t.page + décalage })) };
+      n.attrs = { ...n.attrs, entrees: (n.attrs?.genre ? moteur.légendes(String(n.attrs.genre)) : moteur.titres(Number(n.attrs?.niveaux) || 3)).map((t) => ({ titre: t.texte, niveau: t.niveau, page: t.page + décalage })) };
     } else n.content?.forEach(visiter);
   };
   visiter(doc);
@@ -341,7 +341,7 @@ export function créerSession(hôte: HTMLElement, bridge: Bridge, options: { id?
     const lien = cible.closest('a[href]');
     if (!lien) return;
     événement.preventDefault();
-    if (événement.ctrlKey || événement.metaKey) bridge.openExternal((lien as HTMLAnchorElement).href);
+    if (événement.ctrlKey || événement.metaKey) suivreLien(éditeur, lien.getAttribute('href') ?? '', bridge);
   });
   zoneÉditeur.addEventListener('dblclick', (événement) => {
     const cible = événement.target as HTMLElement;

@@ -83,7 +83,8 @@ declare module '@tiptap/core' {
   interface Commands<ReturnType> {
     blocsTexte: {
       insérerNote: (texte: string) => ReturnType;
-      insérerSommaire: () => ReturnType;
+      /** Le sommaire des titres, ou la liste des légendes d'un genre (« Figure », « Tableau »). */
+      insérerSommaire: (attrs?: { titre?: string; genre?: string }) => ReturnType;
       insérerZone: () => ReturnType;
       /** Met les blocs sélectionnés en colonnes ; 1 les remet sur toute la largeur. */
       mettreEnColonnes: (nombre: number) => ReturnType;
@@ -116,16 +117,17 @@ export const Sommaire = Node.create({
   addAttributes: () => ({
     titre: { default: 'Sommaire', parseHTML: (e: HTMLElement) => (e.dataset.titre ?? '').slice(0, 200), renderHTML: (a: Record<string, unknown>) => ({ 'data-titre': a.titre }) },
     niveaux: { default: 3, parseHTML: (e: HTMLElement) => Math.min(6, Math.max(1, Number(e.dataset.niveaux) || 3)), renderHTML: (a: Record<string, unknown>) => ({ 'data-niveaux': a.niveaux }) },
+    genre: { default: null, parseHTML: (e: HTMLElement) => (e.dataset.genre ?? '').slice(0, 40) || null, renderHTML: (a: Record<string, unknown>) => (a.genre ? { 'data-genre': a.genre } : {}) },
   }),
   parseHTML: () => [{ tag: 'nav[data-sommaire]' }],
   renderHTML: ({ HTMLAttributes }) => ['nav', mergeAttributes(HTMLAttributes, { 'data-sommaire': '' })],
   addCommands() {
     return {
       insérerSommaire:
-        () =>
+        (attrs = {}) =>
         ({ chain }) =>
           chain()
-            .insertContent({ type: this.name })
+            .insertContent({ type: this.name, attrs })
             .command(({ tr }) => {
               tr.setSelection(TextSelection.near(tr.doc.resolve(tr.selection.to), 1)); // on continue d'écrire après, sans risquer de l'effacer
               return true;

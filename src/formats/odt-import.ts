@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
+import { nomDAncre } from '../shared/renvois';
 import { formuleValide } from '../shared/math';
 import { bandeVide, nettoyerPage, pageParDéfaut, type Bande, type Commentaire, type MiseEnPage } from '../shared/mise-en-page';
 import { miseEnForme, type MiseEnFormeDeStyle, type StylesDuDocument } from '../shared/styles-texte';
@@ -43,7 +44,13 @@ class Lecture {
   private images = 0;
   private largeurUtile = 605;
 
+  /** Les repères auxquels mènent des liens du document. */
+  private readonly ancres: Set<string>;
   constructor(private readonly odf: DocumentOdf, private readonly corps: Element) {
+    this.ancres = new Set([
+      ...descendants(corps, 'a').map((x) => (attr(x, 'href') ?? '').replace(/^#(.*?)(\|\w+)?$/, '#$1')).filter((h) => h.startsWith('#')).map((h) => h.slice(1)),
+      ...['bookmark-ref', 'sequence-ref'].flatMap((n) => descendants(corps, n)).map((x) => attr(x, 'ref-name') ?? ''),
+    ].filter(Boolean));
     for (const racine of new Set([odf.styles, odf.contenu])) {
       for (const f of descendants(premier(racine, 'font-face-decls'), 'font-face')) this.polices.set(attr(f, 'name') ?? '', (attr(f, 'font-family') ?? '').replace(/['"]/g, ''));
       for (const groupe of [premier(racine, 'styles'), premier(racine, 'automatic-styles')]) {
@@ -190,7 +197,7 @@ class Lecture {
         case 'soft-hyphen': texte('\u00ad'); break;
         case 'span': sortie.push(...this.enLigne(e, this.réunir(marques, this.marques(attr(e, 'style-name'), base, marques.some((m) => m.type === 'link'))), base, encadrés)); break;
         case 'a': {
-          const href = attr(e, 'href') ?? '';
+          const href = (attr(e, 'href') ?? '').replace(/\|(outline|region|table|frame|graphic|ole)$/, ''); // LibreOffice dit ce que vise le lien
           sortie.push(...this.enLigne(e, adresseSûre(href) ? this.réunir(marques, [{ type: 'link', attrs: { href } }]) : marques, base, encadrés));
           break;
         }
@@ -207,6 +214,11 @@ class Lecture {
         }
         case 'change-start': case 'change': case 'change-end': this.révision(e, sortie, marques, base, encadrés); break;
         case 'frame': case 'custom-shape': case 'g': case 'rect': case 'ellipse': case 'line': sortie.push(...this.cadre(e, encadrés)); break;
+        case 'bookmark-ref': case 'sequence-ref': case 'reference-ref': {
+          const nom = `#${attr(e, 'ref-name') ?? ''}`;
+          sortie.push(...this.enLigne(e, adresseSûre(nom) ? this.réunir(marques, [{ type: 'link', attrs: { href: nom } }]) : marques, base, encadrés));
+          break;
+        }
         case 'bookmark': case 'bookmark-start': case 'bookmark-end': case 'reference-mark': case 'soft-page-break': case 'tracked-changes': break;
         default: sortie.push(...this.enLigne(e, marques, base, encadrés)); // champs, repères, traits d'union… : leur texte
       }
@@ -325,6 +337,9 @@ class Lecture {
       const bordure = trait('border') || (trait('border-top') && trait('border-bottom')) ? 'cadre' : trait('border-bottom') ? 'bas' : trait('border-top') ? 'haut' : trait('border-left') ? 'gauche' : null;
       if (bordure) attrs.bordure = bordure;
     }
+
+    const ancre = this.ancres.size ? descendants(e, 'bookmark').concat(descendants(e, 'bookmark-start'), descendants(e, 'sequence')).map((b) => attr(b, b.localName === 'sequence' ? 'ref-name' : 'name') ?? '').find((a) => this.ancres.has(a)) : undefined;
+    if (nomDAncre(ancre)) attrs.ancre = ancre;
 
     const encadrés: Noeud[] = [];
     // Un style qu'on ne garde pas laisse au texte sa police, sa taille et sa couleur.
@@ -480,7 +495,13 @@ class Lecture {
           ajouter([{ type: 'sommaire', attrs: { titre: (premier(source, 'index-title-template')?.textContent ?? '').trim(), niveaux: Math.min(6, Math.max(1, attrNombre(source, 'outline-level') ?? 3)) } }]);
           break;
         }
-        case 'alphabetical-index': case 'illustration-index': case 'table-index': case 'object-index': case 'user-index': case 'bibliography': ajouter(this.blocs(enfants(premier(e, 'index-body')))); break;
+        case 'illustration-index': case 'table-index': {
+          const source = premier(e, `${e.localName}-source`);
+          const genre = attr(source, 'caption-sequence-name') ?? (e.localName === 'table-index' ? 'Tableau' : 'Figure');
+          ajouter([{ type: 'sommaire', attrs: { titre: (premier(source, 'index-title-template')?.textContent ?? '').trim(), genre } }]);
+          break;
+        }
+        case 'alphabetical-index': case 'object-index': case 'user-index': case 'bibliography': ajouter(this.blocs(enfants(premier(e, 'index-body')))); break;
         case 'index-title': case 'numbered-paragraph': ajouter(this.blocs(enfants(e), enCellule)); break;
         case 'frame': case 'custom-shape': { const encadrés: Noeud[] = []; const enLigne = this.cadre(e, encadrés); ajouter([...encadrés, ...(enLigne.length ? [{ type: 'paragraph', content: enLigne }] : [])]); break; }
       }

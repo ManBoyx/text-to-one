@@ -1,5 +1,6 @@
 import { Extension } from '@tiptap/core';
 import { Document } from '@tiptap/extension-document';
+import { nomDAncre } from './renvois';
 
 /** Ce qui s'écrit à gauche, au centre et à droite d'un en-tête ou d'un pied de page ; les champs sont entre accolades. */
 export interface Bande { gauche: string; centre: string; droite: string }
@@ -117,6 +118,8 @@ const pt = (css: string): number | null => {
 export interface AttributsDeParagraphe {
   /** Le style nommé (« titre », « soustitre », ou un style créé par l'utilisateur) ; null pour le style de base. */
   style?: string | null;
+  /** Le repère auquel mènent les liens « #nom ». */
+  ancre?: string | null;
   /** Retraits en millimètres ; `premiere` peut être négatif (retrait suspendu). */
   retrait?: number | null;
   retraitDroit?: number | null;
@@ -161,6 +164,12 @@ export const RéglagesDeParagraphe = Extension.create({
             default: null,
             parseHTML: (e: HTMLElement) => e.dataset.style ?? null,
             renderHTML: (a: Record<string, unknown>) => (a.style ? { 'data-style': a.style } : {}),
+          },
+          ancre: {
+            default: null,
+            keepOnSplit: false,
+            parseHTML: (e: HTMLElement) => nomDAncre(e.dataset.ancre) ?? nomDAncre(e.id),
+            renderHTML: (a: Record<string, unknown>) => (a.ancre ? { 'data-ancre': a.ancre } : {}),
           },
           ...css('retrait', 'margin-left', 'mm', mm, 'marginLeft'),
           ...css('retraitDroit', 'margin-right', 'mm', mm, 'marginRight'),

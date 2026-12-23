@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core';
 import { CellSelection, selectedRect, isInTable } from '@tiptap/pm/tables';
 import {
   AArrowDown, AArrowUp, AlignCenter, AlignHorizontalSpaceAround, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine,
-  BarChart3, Baseline, Bold, BookOpenText, Captions, CaseSensitive, Check, CheckCheck, Columns2, Eraser, FileText, Film, Frame, GitCompareArrows, Grid2x2, Grid2x2X, Heading, Highlighter, Image as IcôneImage, Indent, Italic, LayoutTemplate, Link as IcôneLien, List,
+  BarChart3, Baseline, Bold, BookOpenText, Captions, CaseSensitive, Check, CheckCheck, Columns2, Crosshair, Eraser, FileText, Film, Frame, GitCompareArrows, Grid2x2, Grid2x2X, Heading, Highlighter, Image as IcôneImage, Indent, Italic, LayoutTemplate, Link as IcôneLien, List,
   ListOrdered, ListTodo, ListTree, Maximize, MessageSquare, MessageSquarePlus, Minus, Omega, Outdent, PaintBucket, Paintbrush, Palette, PanelBottom, PanelLeft, PanelTop, Pencil, Pilcrow, Plus, Printer, Quote, RectangleHorizontal, RectangleVertical, RemoveFormatting, Replace, Ruler,
   Scaling, Search, SeparatorHorizontal, Settings2, Sigma, SpellCheck, Square, Stamp, Strikethrough, Subscript, Superscript, Table as IcôneTableau, TableCellsMerge, TableCellsSplit, TextCursorInput, Trash2, Underline, Volume2, WholeWord, X, ZoomIn, ZoomOut, CalendarDays, Hash, BookMarked, PanelRight,
 } from 'lucide';
@@ -18,7 +18,7 @@ import type { DéfBouton, Icône, Onglet, ÉlémentDeRuban } from '../ui/ruban';
 import { ouvrirThèmes } from '../ui/theme-dialog';
 import { runAction, type EditorAction, type EditorUi } from './actions';
 import { CASSES, appliquerStyle, changerCasse, changerNoeud, changerPage, changerStyles, changerTaille, formeDeLaSélection, insérerLégende, noeudAutour, pageDuDocument, policeCourante, styleCourant, stylesDuDocument, tailleCourante, type Pinceau } from './commandes-texte';
-import { grilleDeSignes, numéroter, ouvrirImage, ouvrirMiseEnPage, ouvrirNote, ouvrirParagraphe, ouvrirPolice, ouvrirSommaire, ouvrirStatistiques, ouvrirStyle, ouvrirZone, retirerNuméros, tournerPage } from './fenetres-texte';
+import { grilleDeSignes, numéroter, ouvrirImage, ouvrirMiseEnPage, ouvrirNote, ouvrirParagraphe, ouvrirPolice, ouvrirRenvoi, ouvrirSommaire, ouvrirStatistiques, ouvrirStyle, ouvrirZone, retirerNuméros, tournerPage } from './fenetres-texte';
 import { listerCommentaires, listerRévisions } from './relecture';
 
 export interface OutilsDuRuban {
@@ -372,7 +372,9 @@ export function ongletsTexte(éditeur: Editor, ui: EditorUi, outils: OutilsDuRub
       groupes: [
         { titre: 'Sommaire', contenu: [grand('insert:toc', ListTree, fr.toolbar.toc, 'Sommaire'), simple('Réglages du sommaire', Settings2, () => void ouvrirSommaire(éditeur), { disponible: () => noeudAutour(éditeur, 'sommaire') !== null })] },
         { titre: 'Notes', contenu: [{ titre: 'Insérer une note de bas de page', libellé: 'Note de bas de page', icône: PanelBottom, grand: true, action: 'insert:note', raccourci: 'Ctrl+Alt+F', faire: () => void ouvrirNote(éditeur, null) }] },
-        { titre: 'Légendes', contenu: [{ type: 'menu', titre: 'Insérer une légende', libellé: 'Légende', icône: Captions, grand: true, menu: () => [{ libellé: 'Légende de figure', faire: () => insérerLégende(éditeur, 'Figure') }, { libellé: 'Légende de tableau', faire: () => insérerLégende(éditeur, 'Tableau') }] }] },
+        { titre: 'Légendes', contenu: [{ type: 'menu', titre: 'Insérer une légende', libellé: 'Légende', icône: Captions, grand: true, menu: () => [{ libellé: 'Légende de figure', faire: () => insérerLégende(éditeur, 'Figure') }, { libellé: 'Légende de tableau', faire: () => insérerLégende(éditeur, 'Tableau') }] },
+          { type: 'menu', titre: 'Liste des figures ou des tableaux', libellé: 'Liste des figures', icône: ListOrdered, grand: true, classe: 'tb-figures', menu: () => [['Figure', 'Liste des figures'], ['Tableau', 'Liste des tableaux']].map(([genre, titre]) => ({ libellé: titre, faire: () => chaîne().insérerSommaire({ genre, titre }).run() })) }] },
+        { titre: 'Renvois', contenu: [{ titre: 'Lien vers un titre ou une légende du document', libellé: 'Renvoi', icône: Crosshair, grand: true, action: 'insert:crossref', faire: () => void ouvrirRenvoi(éditeur, ui.notify) }] },
       ],
     },
     {

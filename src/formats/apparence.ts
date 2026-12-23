@@ -59,7 +59,7 @@ export const bordureDe = (côtés = ''): string | undefined => (côtés.includes
 export function reprendreTitreDeSommaire(éléments: BlocÀPlat[]): string {
   const avant = éléments[éléments.length - 1];
   const texte = avant?.kind === 'bloc' ? (avant.noeuds[0]?.content ?? []).map((t) => t.text ?? '').join('').trim() : '';
-  if (!/^(sommaire|table des mati[èe]res|(table of )?contents)$/i.test(texte)) return '';
+  if (!/^(sommaire|table des mati[èe]res|(table of )?contents|liste des (figures|tableaux|illustrations))$/i.test(texte)) return '';
   éléments.pop();
   return texte;
 }

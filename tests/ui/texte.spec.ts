@@ -166,6 +166,40 @@ test.describe('styles et texte', () => {
 });
 
 test.describe('références', () => {
+  test('les légendes se numérotent, se listent, et un renvoi y mène', async ({ page }) => {
+    await ouvrir(page, [p('Haut'), titre('Le ciel'), p('Fin'), { type: 'pageBreak' }, p('Dessous')]);
+    const légender = async (passage: string, texte: string) => {
+      await document_(page).locator('p', { hasText: passage }).first().click();
+      await ongletDuRuban(page, 'references');
+      await page.locator('.ruban [title="Insérer une légende"]').click();
+      await page.getByRole('menuitem', { name: 'Légende de figure' }).click();
+      await page.keyboard.type(texte);
+    };
+    await légender('Dessous', 'La lune');
+    await légender('Fin', 'Le soleil');
+    const légendes = page.locator('.document > [data-style="legende"]');
+    await expect(légendes).toHaveText(['Figure 1. Le soleil', 'Figure 2. La lune']);
+
+    await document_(page).locator('p').first().click();
+    await page.locator('.tb-figures').click();
+    await page.getByRole('menuitem', { name: 'Liste des figures' }).click();
+    const lignes = page.locator('nav[data-genre="Figure"] li');
+    await expect(lignes).toHaveCount(2);
+    await expect(lignes.nth(1)).toHaveText('Figure 2. La lune2');
+
+    await document_(page).locator('p', { hasText: 'Fin' }).click();
+    await page.keyboard.press('End');
+    await page.locator('[data-action="insert:crossref"]').click();
+    await page.locator('dialog select').selectOption({ label: 'Figure 2. La lune' });
+    await valider(page);
+    const lien = document_(page).locator('a[href^="#repere_"]');
+    await expect(lien).toHaveText('Figure 2');
+    await expect(page1(page)).toHaveText('Page 1 sur 2');
+    await lien.click({ modifiers: ['Control'] });
+    await expect(page1(page)).toHaveText('Page 2 sur 2');
+    expect((await journal(page)).liens).toEqual([]);
+  });
+
   test('le sommaire suit les titres et leurs pages, et un clic y mène', async ({ page }) => {
     await ouvrir(page, [p('Haut'), titre('Chapitre un'), { type: 'pageBreak' }, titre('Chapitre deux'), p('Fin')]);
     await document_(page).locator('p').first().click();

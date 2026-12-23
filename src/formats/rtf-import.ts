@@ -13,7 +13,7 @@ const ENCODAGES: Record<number, string> = { 0: 'windows-1252', 77: 'macintosh', 
 const PAGES_DE_CODE: Record<number, string> = { 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 10000: 'macintosh', 65001: 'utf-8', 874: 'windows-874' };
 const SYMBOLES: Record<string, string> = { emdash: '—', endash: '–', bullet: '•', lquote: '‘', rquote: '’', ldblquote: '“', rdblquote: '”', emspace: '\u2003', enspace: '\u2002', qmspace: '\u2005', tab: '\t', '~': '\u00a0', _: '\u2011', '-': '\u00ad' };
 /** Ces groupes ne contiennent rien à montrer dans le texte. */
-const IGNORÉS = new Set(['info', 'generator', 'themedata', 'colorschememapping', 'latentstyles', 'datastore', 'xmlnstbl', 'rsidtbl', 'listoverridetable', 'pgdsctbl', 'filetbl', 'headerf', 'footerf', 'headerl', 'footerl', 'annotation', 'atnid', 'atnauthor', 'atndate', 'atnref', 'bkmkstart', 'bkmkend', 'nonshppict', 'pntext', 'pnseclvl', 'objdata', 'objclass', 'template', 'wgrffmtfilter', 'mmathPr', 'ftnsep', 'ftnsepc', 'aftnsep', 'aftnsepc', 'xe', 'tc', 'sp', 'shpinst', 'panose', 'falt', 'fontemb', 'defchp', 'defpap', 'picprop', 'blipuid', 'userprops', 'docvar']);
+const IGNORÉS = new Set(['info', 'generator', 'themedata', 'colorschememapping', 'latentstyles', 'datastore', 'xmlnstbl', 'rsidtbl', 'listoverridetable', 'pgdsctbl', 'filetbl', 'headerf', 'footerf', 'headerl', 'footerl', 'annotation', 'atnid', 'atnauthor', 'atndate', 'atnref', 'bkmkend', 'nonshppict', 'pntext', 'pnseclvl', 'objdata', 'objclass', 'template', 'wgrffmtfilter', 'mmathPr', 'ftnsep', 'ftnsepc', 'aftnsep', 'aftnsepc', 'xe', 'tc', 'sp', 'shpinst', 'panose', 'falt', 'fontemb', 'defchp', 'defpap', 'picprop', 'blipuid', 'userprops', 'docvar']);
 
 interface Caractère { b?: boolean; i?: boolean; u?: boolean; forme?: string; s?: boolean; v?: 'superscript' | 'subscript'; taille?: number; police?: number; couleur?: number; fond?: number; caché?: boolean; révision?: 'insertion' | 'suppression'; auteur?: number; casse?: string; espacement?: number }
 interface Paragraphe { côtés?: string; li?: number; ri?: number; fi?: number; sb?: number; sa?: number; fond?: number; alignement?: string; interligne?: number; niveauTitre?: number; style?: number; liste?: number; niveau?: number; dansTableau?: boolean; séparateur?: boolean }
@@ -44,7 +44,7 @@ export function importerRtf(octets: Uint8Array): { doc: Noeud; warnings: string[
   let bande = '';
   let bandeAlignée: string | undefined;
   let suivi = false;
-  let sommaire: { profondeur: number; niveaux: number } | null = null;
+  let sommaire: { profondeur: number; niveaux: number; genre?: string } | null = null;
 
   let état: État = { car: {}, par: {}, destination: 'corps', uc: 1 };
   const pile: État[] = [];
@@ -111,6 +111,7 @@ export function importerRtf(octets: Uint8Array): { doc: Noeud; warnings: string[
         instruction += t;
         break;
       case 'leveltext': texteDeTable += t; break;
+      case 'bkmkstart': repères[repères.length - 1] += t; break;
       case 'pict':
         if (image) image.hexa += t;
         break;
@@ -139,6 +140,10 @@ export function importerRtf(octets: Uint8Array): { doc: Noeud; warnings: string[
     if (nouvellePage) éléments.push({ kind: 'bloc', noeuds: [{ type: 'pageBreak' }] });
     nouvellePage = false;
   };
+  // Les repères du paragraphe en cours, ceux des paragraphes finis, et ceux que visent des liens.
+  let repères: string[] = [];
+  const posés: { noeud: JSONContent; noms: string[] }[] = [];
+  const visés = new Set<string>();
   const finirParagraphe = () => {
     vider();
     if (sommaire) return void (ligne = []);
@@ -152,6 +157,7 @@ export function importerRtf(octets: Uint8Array): { doc: Noeud; warnings: string[
     const attrs = attributsDe(placementDe(p), placementDe(base.par), { liste: !!p.liste, cellule: p.dansTableau });
     const titre = base.id?.startsWith('titre') && base.id !== 'titre';
     const noeud = !contenu.length && attrs.bordure === 'bas' && !p.liste ? { type: 'horizontalRule' } : paragrapheDeStyle(base.id, attrs, contenu);
+    if (repères.length) posés.push({ noeud, noms: repères.splice(0) });
     const niveau = p.niveau ?? 0;
     const définition = p.liste ? (listes.get(versListe.get(p.liste) ?? p.liste)?.[niveau] ?? { type: 'puces' as const }) : null;
     let bloc: BlocÀPlat = { kind: 'bloc', noeuds: [noeud] };
@@ -277,13 +283,15 @@ export function importerRtf(octets: Uint8Array): { doc: Noeud; warnings: string[
     else if (quittée === 'fldinst' && suivante?.destination !== 'fldinst') {
       const href = /HYPERLINK\s+(?:\\[a-z]\s+)*"([^"]+)"/i.exec(instruction)?.[1] ?? /HYPERLINK\s+(\S+)/i.exec(instruction)?.[1];
       const cadre = pileDeLien[pileDeLien.length - 1];
-      if (cadre && adresseSûre(href)) cadre.href = href;
+      const interne = /\\l\s+"([^"]+)"/i.exec(instruction)?.[1];
+      if (cadre && interne && adresseSûre(`#${interne}`)) { cadre.href = `#${interne}`; visés.add(interne); }
+      else if (cadre && adresseSûre(href)) cadre.href = href;
       const champ = [[/^\s*PAGE\b/, '{page}'], [/^\s*(NUM|SECTION)PAGES\b/, '{pages}'], [/^\s*\w*DATE\b/, '{date}'], [/^\s*TIME\b/, '{heure}'], [/^\s*(TITLE|FILENAME)\b/, '{titre}']].find(([m]) => (m as RegExp).test(instruction))?.[1] as string | undefined;
       if (champ && (suivante?.destination === 'header' || suivante?.destination === 'footer')) {
         bande += champ;
         champRemplacé = pile.length - 1;
       }
-      if (/^\s*TOC\b/.test(instruction) && !sommaire) sommaire = { profondeur: pile.length - 1, niveaux: Number(/"\d-(\d)"/.exec(instruction)?.[1]) || 3 };
+      if (/^\s*TOC\b/.test(instruction) && !sommaire) sommaire = { profondeur: pile.length - 1, niveaux: Number(/"\d-(\d)"/.exec(instruction)?.[1]) || 3, genre: /\\[ca]\s+"([^"]{1,40})"/.exec(instruction)?.[1].replace(/_/g, ' ') };
       instruction = '';
     } else if (quittée === 'leveltext') {
       const dernier = listeCourante.niveaux[listeCourante.niveaux.length - 1];
@@ -293,7 +301,7 @@ export function importerRtf(octets: Uint8Array): { doc: Noeud; warnings: string[
     if (suivante) état = pile.pop()!;
     if (champRemplacé >= 0 && pile.length <= champRemplacé - 1) champRemplacé = -1;
     if (sommaire && pile.length < sommaire.profondeur) {
-      éléments.push({ kind: 'bloc', noeuds: [{ type: 'sommaire', attrs: { titre: reprendreTitreDeSommaire(éléments), niveaux: Math.min(6, sommaire.niveaux) } }] });
+      éléments.push({ kind: 'bloc', noeuds: [{ type: 'sommaire', attrs: { titre: reprendreTitreDeSommaire(éléments), niveaux: Math.min(6, sommaire.niveaux), ...(sommaire.genre ? { genre: sommaire.genre } : {}) } }] });
       sommaire = null;
       aprèsSommaire = true;
       ligne = [];
@@ -370,6 +378,7 @@ export function importerRtf(octets: Uint8Array): { doc: Noeud; warnings: string[
       case 'fldinst': état.destination = 'fldinst'; instruction = ''; return;
       case 'fldrslt': état.destination = 'corps'; return;
       case 'shppict': return;
+      case 'bkmkstart': état.destination = 'bkmkstart'; repères.push(''); return;
       case 'pict': état.destination = 'pict'; image = { mime: null, hexa: '', octets: null, l: 0, h: 0, ex: 100, ey: 100 }; return;
     }
     if (état.destination === 'fonttbl') {
@@ -547,6 +556,10 @@ export function importerRtf(octets: Uint8Array): { doc: Noeud; warnings: string[
   }
   vider();
   finirSection();
+  for (const { noeud, noms } of posés) {
+    const nom = noms.find((x) => visés.has(x));
+    if (nom && (noeud.type === 'paragraph' || noeud.type === 'heading')) noeud.attrs = { ...noeud.attrs, ancre: nom };
+  }
   const warnings = imagesIgnorées(perdues);
   const doc = enDocument(regrouper(assemblerListes(éléments)));
   const enregistrés: StylesDuDocument = {};

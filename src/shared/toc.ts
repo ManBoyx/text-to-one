@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
+import { légendesDe } from './renvois';
 
 const texteDe = (n: JSONContent): string => (n.type === 'text' ? (n.text ?? '') : (n.content ?? []).map(texteDe).join(''));
 
@@ -42,6 +43,7 @@ export interface EntréeDeSommaire { titre: string; niveau: number; page?: numbe
 export function entréesDuSommaire(doc: JSONContent, sommaire: JSONContent): EntréeDeSommaire[] {
   const connues = sommaire.attrs?.entrees;
   if (Array.isArray(connues)) return connues as EntréeDeSommaire[];
+  if (sommaire.attrs?.genre) return légendesDe(doc, String(sommaire.attrs.genre)).map((l) => ({ titre: l.texte, niveau: 1 }));
   const niveaux = Number(sommaire.attrs?.niveaux) || 3;
   const texteDe = (n: JSONContent): string => n.text ?? (n.content ?? []).map(texteDe).join('');
   const sortie: EntréeDeSommaire[] = [];

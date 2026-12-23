@@ -4,7 +4,8 @@ import { STYLES, listeDesStyles, miseEnForme, type MiseEnFormeDeStyle } from '..
 import { ouvrirFormulaire, type Champ, type Valeurs } from '../ui/formulaire';
 import { chargerPolices, familleDe, optionsDePolices } from '../ui/polices';
 import { el } from '../ui/dom';
-import { changerNoeud, changerPage, changerStyles, noeudAutour, pageDuDocument, policeCourante, statistiques, styleCourant, stylesDuDocument, tailleCourante } from './commandes-texte';
+import type { Notice } from '../document-controller';
+import { ciblesDuDocument, lierVers, changerNoeud, changerPage, changerStyles, noeudAutour, pageDuDocument, policeCourante, statistiques, styleCourant, stylesDuDocument, tailleCourante } from './commandes-texte';
 import { moteurDe } from './pages';
 
 const nombre = (v: Valeurs[string]): number | null => (typeof v === 'number' ? v : null);
@@ -223,9 +224,29 @@ export async function ouvrirNote(éditeur: Editor, pos: number | null): Promise<
   } else if (texte) éditeur.chain().focus().insérerNote(texte).run();
 }
 
+/** Un lien vers un titre ou une légende du document. */
+export async function ouvrirRenvoi(éditeur: Editor, notify: (n: Notice) => void): Promise<void> {
+  const cibles = ciblesDuDocument(éditeur);
+  if (!cibles.length) return notify({ kind: 'info', text: 'Ce document n’a encore ni titre ni légende à viser.' });
+  const court = (t: string): string => (t.length > 70 ? `${t.slice(0, 69)}…` : t);
+  const r = await ouvrirFormulaire({
+    titre: 'Lien vers un endroit du document',
+    champs: [{ id: 'cible', libellé: 'Titre ou légende', type: 'choix', options: cibles.map((c, i) => [String(i), `${'\u2003'.repeat(c.niveau - 1)}${court(c.texte)}`]) }],
+    valider: 'Insérer le lien',
+  });
+  const cible = r && cibles[Number(r.valeurs.cible ?? 0)];
+  if (cible) lierVers(éditeur, cible);
+}
+
 export async function ouvrirSommaire(éditeur: Editor): Promise<void> {
   const s = noeudAutour(éditeur, 'sommaire');
   if (!s) return void éditeur.chain().focus().insérerSommaire().run();
+  const genre = s.attrs.genre ? String(s.attrs.genre) : '';
+  if (genre) {
+    const l = await ouvrirFormulaire({ titre: 'Liste des légendes', champs: [{ id: 'titre', libellé: 'Titre', type: 'texte', valeur: String(s.attrs.titre ?? '') }] });
+    if (l) changerNoeud(éditeur, 'sommaire', { titre: String(l.valeurs.titre ?? '') });
+    return;
+  }
   const r = await ouvrirFormulaire({ titre: 'Sommaire', champs: [{ id: 'titre', libellé: 'Titre', type: 'texte', valeur: String(s.attrs.titre ?? '') }, { id: 'niveaux', libellé: 'Niveaux de titres à montrer', type: 'nombre', valeur: Number(s.attrs.niveaux), min: 1, max: 6, pas: 1 }] });
   if (r) changerNoeud(éditeur, 'sommaire', { titre: String(r.valeurs.titre ?? ''), niveaux: nombre(r.valeurs.niveaux) ?? 3 });
 }

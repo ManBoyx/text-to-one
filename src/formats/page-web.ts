@@ -2,6 +2,7 @@ import type { JSONContent } from '@tiptap/core';
 import { generateHTML } from '@tiptap/html';
 import { formuleEnMathML } from '../shared/math';
 import { buildExtensions } from '../shared/schema';
+import { ancreDuLien } from '../shared/renvois';
 import { entréesDuSommaire } from '../shared/toc';
 import { enDocument, fusionnerTextes } from './listes';
 
@@ -21,7 +22,7 @@ export function pourLecture(n: JSONContent): JSONContent {
 }
 
 /** Fabrique le corps d'une page : formules en MathML, notes numérotées et réunies à la fin, sommaire avec ses liens. */
-export function enPageWeb(doc: JSONContent, blocs: JSONContent[] = doc.content ?? [], options: { premièreNote?: number; adresseDuTitre?: (rang: number) => string } = {}): { page: Document; notes: number } {
+export function enPageWeb(doc: JSONContent, blocs: JSONContent[] = doc.content ?? [], options: { premièreNote?: number; adresseDuTitre?: (rang: number) => string; adresseDeLAncre?: (nom: string) => string } = {}): { page: Document; notes: number } {
   const page = new DOMParser().parseFromString(generateHTML(enDocument(blocs), buildExtensions()), 'text/html');
   const corps = page.body;
   const créer = (balise: string, attributs: Record<string, string>, texte = ''): HTMLElement => {
@@ -42,12 +43,24 @@ export function enPageWeb(doc: JSONContent, blocs: JSONContent[] = doc.content ?
     for (const a of ['data-latex', 'data-math']) f.removeAttribute(a);
   }
   corps.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((h, i) => (h.id = `titre-${i + 1}`));
+  // Les repères : un point invisible devant le titre ou la légende, que les liens « #nom » atteignent.
+  for (const e of corps.querySelectorAll<HTMLElement>('[data-ancre]')) e.prepend(créer('span', { id: e.dataset.ancre! }));
+  for (const a of corps.querySelectorAll('a[href^="#"]')) {
+    const nom = ancreDuLien(a.getAttribute('href'));
+    if (nom && options.adresseDeLAncre) a.setAttribute('href', options.adresseDeLAncre(nom));
+    a.removeAttribute('target');
+  }
   for (const nav of corps.querySelectorAll<HTMLElement>('nav[data-sommaire]')) {
     const niveaux = Number(nav.dataset.niveaux) || 3;
     if (nav.dataset.titre) nav.append(créer('p', { class: 'titre-du-sommaire' }, nav.dataset.titre));
     // Les titres du document entier : dans un livre, le sommaire renvoie aussi aux autres chapitres.
     let rang = 0;
     const liste = créer('ul', {});
+    if (nav.dataset.genre) {
+      liste.append(...entréesDuSommaire(doc, { attrs: { genre: nav.dataset.genre } }).map((e) => créer('li', {}, e.titre)));
+      nav.append(liste);
+      continue;
+    }
     const parcourir = (n: JSONContent) => {
       if (n.type !== 'heading') return void n.content?.forEach(parcourir);
       rang++;
