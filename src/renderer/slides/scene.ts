@@ -1,7 +1,7 @@
 import { estLigne, formeDe, proportions } from '../../shared/formes';
 import { miseEnPage, origineDe, aspectDeCellule, styleDuParagraphe, retraitDeListe, type Origine } from '../../formats/slides/heritage';
 import {
-  cloner, estVideTexte, forme, ligne, nouvelId, sansVide, tousLesTextes, zoneDeTexte, type Cell, type GroupObject, type ImageObject, type LevelStyle, type Paragraph, type ParaStyle, type RunStyle, type ShapeObject, type Slide, type SlideObject, type SlidesDoc, type Stroke, type TableObject, type TextBody, type TextLayout,
+  cloner, estVideTexte, forme, ligne, nouvelId, sansVide, tousLesObjets, tousLesTextes, zoneDeTexte, type Cell, type GroupObject, type ImageObject, type LevelStyle, type Paragraph, type ParaStyle, type RunStyle, type ShapeObject, type Slide, type SlideObject, type SlidesDoc, type Stroke, type TableObject, type TextBody, type TextLayout,
 } from '../../formats/slides/model';
 import { détacher, dispositionDe, familleDePlace, nettoyerAnimations, placeDe } from '../../formats/slides/themes';
 import { fr } from '../fr';
@@ -883,12 +883,8 @@ export class Scène {
     if (!cadre || !corps) return;
     const mise = miseEnPage(o.text, origineDe(this.doc, this.diapo, o));
     const dispo = cadre.clientHeight - mise.inset[1] - mise.inset[3];
-    if (mise.fit === 'shrink') {
-      const tient = (k: number): boolean => { corps.style.setProperty('--e', String(k)); return corps.offsetHeight <= dispo + 1; };
-      let k = 1;
-      if (!tient(1)) { let [bas, haut] = [0.25, 1]; for (let i = 0; i < 7; i++) { const mi = (bas + haut) / 2; if (tient(mi)) bas = mi; else haut = mi; } k = Math.floor(bas * 100) / 100; tient(k); }
-      if (k < 1) o.text.scale = k; else delete o.text.scale;
-    } else {
+    if (mise.fit === 'shrink') réduire(o.text, corps, dispo);
+    else {
       delete o.text.scale;
       corps.style.removeProperty('--e');
     }
@@ -909,6 +905,17 @@ export class Scène {
         if (cadreNeuf) Object.assign(cadre.style, { left: cadreNeuf.style.left, top: cadreNeuf.style.top, width: cadreNeuf.style.width, height: cadreNeuf.style.height });
         this.replacer();
       }
+    }
+  }
+
+  /** Remesure les textes réductibles d'une diapositive dessinée hors de l'écran. */
+  ajusterDans(rendu: HTMLElement, d: Slide): void {
+    for (const o of tousLesObjets(d.objects)) {
+      if (o.type !== 'shape' || !o.text) continue;
+      const mise = miseEnPage(o.text, origineDe(this.doc, d, o));
+      const cadre = mise.fit === 'shrink' ? rendu.querySelector<HTMLElement>(`.obj[data-id="${o.id}"] > .txt`) : null;
+      const corps = cadre?.querySelector<HTMLElement>('.txt-corps');
+      if (cadre && corps) réduire(o.text, corps, cadre.clientHeight - mise.inset[1] - mise.inset[3]);
     }
   }
 
@@ -1050,6 +1057,11 @@ export class Scène {
     let pos = premier[axe];
     const cibles = new Map(liste.map(({ o, p }) => { const c = pos; pos += p[t] + libre; return [o.id, c - p[axe]]; }));
     this.modifier((o) => { const d = cibles.get(o.id) ?? 0; const [gx, gy] = versGroupe(axe === 'x' ? d : 0, axe === 'y' ? d : 0, this.parents(o.id)); o.x += gx; o.y += gy; });
+  }
+  /** Change une dimension ; une image garde ses proportions. */
+  dimensionner(o: SlideObject, axe: 'w' | 'h', px: number): void {
+    const k = (o.type === 'image' || o.type === 'media') && o[axe] ? px / o[axe] : 0;
+    redimensionner(o, axe === 'w' ? px : k ? o.w * k : o.w, axe === 'h' ? px : k ? o.h * k : o.h);
   }
   pivoter(degrés: number): void { this.modifier((o) => { o.rot = (((o.rot ?? 0) + degrés) % 360 + 360) % 360; if (!o.rot) delete o.rot; }); }
   retourner(axe: 'flipH' | 'flipV'): void { this.modifier((o) => { if (o[axe]) delete o[axe]; else o[axe] = true; }); }
@@ -1201,6 +1213,19 @@ export class Scène {
     const vide = (o: SlideObject | null): o is ShapeObject => o?.type === 'shape' && !!o.ph && genres.test(o.ph.type) && estVideTexte(o.text) && !!placeDe(dispositionDe(this.doc, this.diapo.layout), o);
     return vide(choisi) ? choisi : (this.diapo.objects.find((o): o is ShapeObject => vide(o)) ?? null);
   }
+}
+
+/** Cherche la plus grande taille de texte qui tient dans la hauteur disponible, et la note dans le texte. */
+function réduire(texte: TextBody, corps: HTMLElement, dispo: number): void {
+  const tient = (k: number): boolean => { corps.style.setProperty('--e', String(k)); return corps.offsetHeight <= dispo + 1; };
+  let k = 1;
+  if (!tient(1)) {
+    let [bas, haut] = [0.25, 1];
+    for (let i = 0; i < 7; i++) { const mi = (bas + haut) / 2; if (tient(mi)) bas = mi; else haut = mi; }
+    k = Math.floor(bas * 100) / 100;
+    tient(k);
+  }
+  if (k < 1) texte.scale = k; else delete texte.scale;
 }
 
 export const PAS_DE_GRILLE = 24;
