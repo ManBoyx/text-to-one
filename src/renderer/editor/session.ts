@@ -29,6 +29,7 @@ import { cléPages, moteurDe } from './pages';
 import { créerPoignées } from './poignees';
 import { nettoyerBibliographie } from '../../shared/bibliographie';
 import { créerRègle } from './regle';
+import { Publipostage } from './publipostage';
 import { ouvrirCitation } from './sources';
 import { Relecture, listerCommentaires, listerRévisions } from './relecture';
 import { ongletsTexte } from './ruban-texte';
@@ -103,7 +104,7 @@ export function créerSession(hôte: HTMLElement, bridge: Bridge, options: { id?
       modifierBande: () => void ouvrirMiseEnPage(éditeur, 'En-tête et pied'),
       modifierNote: (pos) => void ouvrirNote(éditeur, pos),
     },
-    extensions: [Relecture, Frappe],
+    extensions: [Relecture, Frappe, Publipostage],
   });
   const moteur = moteurDe(éditeur);
   const recherche = créerBarreRecherche(éditeur);
@@ -273,6 +274,7 @@ export function créerSession(hôte: HTMLElement, bridge: Bridge, options: { id?
       lecture,
       ajusterZoom,
       bridge,
+      nom: () => racine.dataset.name || 'Document',
     }),
     annuler: { possible: () => éditeur.can().undo(), faire: () => void runAction('edit:undo', éditeur, ui) },
     rétablir: { possible: () => éditeur.can().redo(), faire: () => void runAction('edit:redo', éditeur, ui) },

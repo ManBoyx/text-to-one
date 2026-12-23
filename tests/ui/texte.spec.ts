@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { packTto } from '../../src/formats/tto';
+import { packTto, unpackTto } from '../../src/formats/tto';
 import { choisirContexte, cliquer, installerFauxPont, journal, ongletDuRuban } from './fake-bridge';
 
 type Noeud = Record<string, unknown>;
@@ -223,6 +223,29 @@ test.describe('outils', () => {
     await page.locator('[data-action="review:reject-all"]').click();
     await expect(document_(page).locator('> p')).toHaveText(['Le chat noir dort.', 'Un passage en moins.', 'Fin']);
   });
+});
+
+test('publipostage : une liste, un champ, l’aperçu, puis un exemplaire par ligne', async ({ page }) => {
+  await ouvrir(page, [p('Bonjour '), p('Fin')]);
+  await page.evaluate(() => { (window as any).__faux.scénario.prochaineOuverture = { status: 'opened', file: { path: '/docs/Amis.csv', name: 'Amis.csv', bytes: Array.from(new TextEncoder().encode('Prénom;Ville\nLéa;Paris\nPaul;Lyon\n')) } }; });
+  await ongletDuRuban(page, 'publipostage');
+  await expect(page.locator('[data-action="merge:finish"]')).toBeDisabled();
+  await page.locator('[data-action="merge:source"]').click();
+  await expect(page.locator('[data-action="merge:finish"]')).toBeEnabled();
+  await document_(page).locator('p').first().click();
+  await page.keyboard.press('End');
+  await page.locator('.tb-champ').click();
+  await page.getByRole('menuitem', { name: 'Prénom' }).click();
+  await expect(document_(page).locator('.champ-publi')).toHaveText('«Prénom»');
+  await page.locator('[data-action="merge:preview"]').click();
+  await expect(document_(page).locator('.champ-publi-valeur')).toHaveText('Léa');
+  await page.locator('[data-action="merge:next"]').click();
+  await expect(document_(page).locator('.champ-publi-valeur')).toHaveText('Paul');
+  await page.evaluate(() => { (window as any).__faux.scénario.prochainChoix = { status: 'picked', path: '/docs/Lettres.tto', name: 'Lettres.tto', kind: 'tto' }; });
+  await page.locator('[data-action="merge:finish"]').click();
+  await expect.poll(async () => (await journal(page)).enregistrements.length).toBe(1);
+  const doc = unpackTto(Uint8Array.from((await journal(page)).enregistrements[0].octets));
+  expect((doc.content ?? []).map((n) => (n.content ?? []).map((x) => x.text).join('') || n.type)).toEqual(['Bonjour Léa', 'Fin', 'pageBreak', 'Bonjour Paul', 'Fin']);
 });
 
 test.describe('retouche d’images', () => {

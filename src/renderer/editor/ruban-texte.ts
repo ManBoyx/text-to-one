@@ -4,7 +4,7 @@ import {
   AArrowDown, AArrowUp, AlignCenter, AlignHorizontalSpaceAround, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDownAZ, ArrowDownToLine, ArrowDownZA, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine,
   BarChart3, Baseline, Bold, BookOpenText, Captions, CaseSensitive, Check, CheckCheck, Columns2, Crosshair, Crop, Eraser, FileDiff, FlipHorizontal2, FlipVertical2, RotateCcw, RotateCw, SunMedium, FileText, Film, Frame, GitCompareArrows, Grid2x2, Grid2x2X, Heading, Highlighter, Image as IcôneImage, Indent, Italic, LayoutTemplate, Library, Link as IcôneLien, List,
   ListOrdered, ListTodo, ListTree, Maximize, MessageSquare, MessageSquarePlus, Minus, Omega, Outdent, PaintBucket, Paintbrush, Palette, PanelBottom, PanelLeft, PanelTop, Pencil, Pilcrow, Plus, Printer, Quote, RectangleHorizontal, RectangleVertical, RemoveFormatting, Replace, Ruler,
-  Scaling, Search, SeparatorHorizontal, Settings2, Sigma, SpellCheck, Square, Stamp, Strikethrough, Subscript, Superscript, Table as IcôneTableau, TableCellsMerge, TableCellsSplit, TableProperties, TextCursorInput, Trash2, Underline, Volume2, WholeWord, X, ZoomIn, ZoomOut, CalendarDays, Hash, BookMarked, PanelRight,
+  Scaling, Search, SeparatorHorizontal, Settings2, Sigma, SpellCheck, Square, Stamp, Strikethrough, Subscript, Superscript, Table as IcôneTableau, TableCellsMerge, TableCellsSplit, TableProperties, TextCursorInput, Trash2, Underline, Volume2, WholeWord, X, ZoomIn, ZoomOut, CalendarDays, Hash, BookMarked, PanelRight, Users, Eye, Files,
 } from 'lucide';
 import { MARGES, PAPIERS } from '../../shared/mise-en-page';
 import { type SOULIGNEMENTS } from '../../shared/blocs-texte';
@@ -22,6 +22,7 @@ import { CASSES, appliquerStyle, changerCasse, changerNoeud, changerPage, change
 import { grilleDeSignes, numéroter, ouvrirImage, ouvrirMiseEnPage, ouvrirNote, ouvrirParagraphe, ouvrirPolice, ouvrirRenvoi, ouvrirSommaire, ouvrirStatistiques, ouvrirStyle, ouvrirZone, retirerNuméros, retoucherImage, tournerPage } from './fenetres-texte';
 import { menuDesCitations, menuDesNormes, menuDesSources, ouvrirBibliographie } from './sources';
 import type { Retouche } from '../ui/retouche';
+import { basculerAperçu, changerDeLigne, choisirListe, enAperçu, listeChoisie, menuDesChamps, terminer } from './publipostage';
 import { comparerAvec, enTableau, enTexte, trier } from './outils-texte';
 import { listerCommentaires, listerRévisions } from './relecture';
 
@@ -34,6 +35,8 @@ export interface OutilsDuRuban {
   lecture: { active: boolean; basculer(): void };
   ajusterZoom(quoi: 'largeur' | 'page'): void;
   bridge: Bridge;
+  /** Le nom du document, sans son extension. */
+  nom(): string;
 }
 
 const INTERLIGNES = [1, 1.15, 1.5, 2, 2.5, 3];
@@ -397,6 +400,23 @@ export function ongletsTexte(éditeur: Editor, ui: EditorUi, outils: OutilsDuRub
           ],
         },
         { titre: 'Renvois', contenu: [{ titre: 'Lien vers un titre ou une légende du document', libellé: 'Renvoi', icône: Crosshair, grand: true, action: 'insert:crossref', faire: () => void ouvrirRenvoi(éditeur, ui.notify) }] },
+      ],
+    },
+    {
+      id: 'publipostage',
+      titre: 'Publipostage',
+      groupes: [
+        { titre: 'Liste', icône: Users, contenu: [{ titre: 'Choisir le tableau des noms, adresses… (Excel, Calc, CSV)', libellé: 'Choisir la liste', icône: Users, grand: true, action: 'merge:source', actif: () => listeChoisie(éditeur), faire: () => void choisirListe(éditeur, outils.bridge, ui.notify) }] },
+        { titre: 'Champs', icône: TextCursorInput, contenu: [{ type: 'menu', titre: 'Insérer une colonne de la liste dans le texte', libellé: 'Insérer un champ', icône: TextCursorInput, grand: true, classe: 'tb-champ', disponible: () => listeChoisie(éditeur), menu: () => menuDesChamps(éditeur) }] },
+        {
+          titre: 'Aperçu',
+          icône: Eye,
+          contenu: [
+            { titre: 'Voir le texte rempli', libellé: 'Aperçu', icône: Eye, grand: true, action: 'merge:preview', actif: () => enAperçu(éditeur), disponible: () => listeChoisie(éditeur), faire: () => basculerAperçu(éditeur) },
+            { rangées: [[simple('Ligne précédente', ArrowLeftToLine, () => changerDeLigne(éditeur, -1), { libellé: 'Précédent', disponible: () => listeChoisie(éditeur) })], [simple('Ligne suivante', ArrowRightToLine, () => changerDeLigne(éditeur, 1), { libellé: 'Suivant', disponible: () => listeChoisie(éditeur), action: 'merge:next' })]] },
+          ],
+        },
+        { titre: 'Terminer', contenu: [{ titre: 'Écrire un document avec un exemplaire par ligne', libellé: 'Fusionner', icône: Files, grand: true, action: 'merge:finish', disponible: () => listeChoisie(éditeur), faire: () => void terminer(éditeur, outils.bridge, outils.nom(), ui.notify) }] },
       ],
     },
     {

@@ -165,6 +165,12 @@
 .document nav li:hover .sommaire-texte { text-decoration: underline; }
 .sommaire-points { flex: 1; min-width: 12px; border-bottom: 1.5px dotted #8a93a1; transform: translateY(-3px); }
 .document .sommaire-titre { margin: 0 0 6pt; font-size: 1.15em; font-weight: 700; }
+.document .champ-publi { background: #e4e7ec; border-radius: 2px; }
+.document .champ-publi.est-rempli { font-size: 0; }
+.document .champ-publi-valeur { background: #eef0f4; }
+@media print {
+  .document .champ-publi, .document .champ-publi-valeur { background: none; }
+}
 .document cite.citation { font-style: inherit; }
 .document cite.citation:hover { background: #eceff4; }
 .document cite.citation.ProseMirror-selectednode,
