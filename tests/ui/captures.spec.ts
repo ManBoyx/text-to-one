@@ -65,7 +65,7 @@ for (const thème of ['light', 'dark'] as const) {
     await ouvrir(page, 'Assemblée.ttp', packSlides(présentation()));
     await page.locator('.stage-canvas .obj').first().waitFor();
     await page.locator('.thumb').nth(1).click();
-    await page.locator('.stage-canvas .obj-shape').click();
+    await page.locator('.stage-canvas .obj-chart').click();
     await page.screenshot({ path: `docs/captures/presentation-${thème}.png` });
   });
 }

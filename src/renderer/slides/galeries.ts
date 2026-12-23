@@ -1,7 +1,7 @@
 import { DISPOSITIONS, PAIRES_DE_POLICES, PALETTES_DE_THÈME, THÈMES, documentVide, estPied, nouvelleDiapo } from '../../formats/slides/themes';
 import { corpsDeTexte, type SlideLayout, type SlidesDoc } from '../../formats/slides/model';
 import { enHex } from '../../formats/slides/couleurs';
-import { FORMES, GROUPES_DE_FORMES, estLigne, tracerForme } from '../../shared/formes';
+import { FORMES, GROUPES_DE_FORMES, estLigne, lireTracé, tracerForme } from '../../shared/formes';
 import { el } from '../ui/dom';
 import { familleDe } from '../ui/polices';
 import { miniature } from './render';
@@ -12,19 +12,22 @@ const SVG = 'http://www.w3.org/2000/svg';
 
 export function dessinDeForme(id: string, taille = 22): SVGElement {
   const f = FORMES.find((x) => x.id === id);
-  const [w, h] = estLigne(id) ? [taille - 4, taille - 6] : /^(rect|roundRect|parallelogram|trapezoid|flowChart|wedge|ribbon|leftRight|rightArrow|leftArrow|homePlate|chevron|cloud|frame|snip|round|plaque|bevel|wave|doubleWave|horizontalScroll)/i.test(id) ? [taille - 2, taille * 0.68] : [taille - 4, taille - 4];
+  const [w, h] = estLigne(id) ? [taille - 4, taille - 6] : /callout\d?$/i.test(id) && f?.groupe === 'Bulles et légendes' ? [taille * (/^wedge|^cloud/.test(id) ? 0.86 : 0.62), taille * 0.56] : id === 'upDownArrow' ? [taille * 0.5, taille - 2] : /^(rect|roundRect|parallelogram|trapezoid|flowChart|ribbon|leftRight|rightArrow|leftArrow|homePlate|chevron|cloud|frame|snip|round|plaque|bevel|wave|doubleWave|horizontalScroll)/i.test(id) ? [taille - 2, taille * 0.68] : [taille - 4, taille - 4];
+  const parts = tracerForme(id, w, h, id === 'quadArrow' ? [14000, 18000, 18000] : f?.adj);
+  // La pointe d'une légende sort de son cadre : c'est l'ensemble qui est centré.
+  const [xs, ys] = [0, 1].map((k) => [k ? h : w, 0, ...parts.flatMap((t) => lireTracé(t.d).flatMap(([, v]) => (v.length ? [v[v.length - 2 + k]] : [])))]);
+  const [cx, cy] = [xs, ys].map((v) => (Math.min(...v) + Math.max(...v)) / 2);
   const s = document.createElementNS(SVG, 'svg');
   s.setAttribute('width', String(taille));
   s.setAttribute('height', String(taille));
-  s.setAttribute('viewBox', `${-(taille - w) / 2} ${-(taille - h) / 2} ${taille} ${taille}`);
+  s.setAttribute('viewBox', `${cx - taille / 2} ${cy - taille / 2} ${taille} ${taille}`);
   s.setAttribute('aria-hidden', 'true');
-  for (const t of tracerForme(id, w, h, f?.adj)) {
+  for (const t of parts) {
     const p = document.createElementNS(SVG, 'path');
     p.setAttribute('d', t.d);
-    p.setAttribute('fill', 'none');
-    p.setAttribute('stroke', 'currentColor');
-    p.setAttribute('stroke-width', '1.2');
-    p.setAttribute('stroke-linejoin', 'round');
+    p.setAttribute('fill', t.trait === false ? 'currentColor' : 'none');
+    if (t.trait === false) p.setAttribute('fill-opacity', '0.14');
+    else { p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '1.2'); p.setAttribute('stroke-linejoin', 'round'); }
     s.append(p);
   }
   return s;

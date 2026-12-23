@@ -1029,6 +1029,12 @@
   gap: 2px;
   margin-left: auto;
 }
+/* Dans une fenêtre étroite, le texte s'efface avant les boutons. */
+.status-gauche:has(~ .status-vues),
+.status-gauche:has(~ .status-vues) .status-count {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .status-aide {
   overflow: hidden;
   text-overflow: ellipsis;
