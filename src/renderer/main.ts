@@ -1,6 +1,8 @@
 import 'katex/dist/katex.min.css';
 import './styles/base.css';
 import './styles/sheet.css';
+import './styles/pages.css';
+import './styles/texte.css';
 import './styles/toolbar.css';
 import './styles/find.css';
 import './styles/dialog.css';

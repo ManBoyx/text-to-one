@@ -1,0 +1,371 @@
+import { expect, test, type Page } from '@playwright/test';
+import { packTto } from '../../src/formats/tto';
+import { choisirContexte, cliquer, installerFauxPont, journal, ongletDuRuban } from './fake-bridge';
+
+type Noeud = Record<string, unknown>;
+const t = (text: string, ...marks: Noeud[]): Noeud => ({ type: 'text', text, ...(marks.length ? { marks } : {}) });
+const p = (texte: string, attrs?: Noeud): Noeud => ({ type: 'paragraph', ...(attrs ? { attrs } : {}), content: [t(texte)] });
+const titre = (texte: string, level = 1): Noeud => ({ type: 'heading', attrs: { level }, content: [t(texte)] });
+const PHRASE = 'Le chat noir traverse la rue pendant que la pluie tombe sur les toits de la ville endormie. ';
+const POINT = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkMPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==';
+
+async function ouvrir(page: Page, content: Noeud[], attrs: Noeud = {}): Promise<void> {
+  const doc = { type: 'doc', attrs, content };
+  await installerFauxPont(page, { init: { type: 'file', file: { path: '/docs/Rapport.tto', name: 'Rapport.tto', bytes: Array.from(packTto(doc as never)) } } });
+  await page.goto('/');
+  await page.locator('.document > :nth-child(2)').waitFor();
+}
+const document_ = (page: Page) => page.locator('.document');
+/** Sélectionne un passage du document. */
+async function choisir(page: Page, passage: string): Promise<void> {
+  await page.evaluate((cherché) => {
+    const m = document.createTreeWalker(document.querySelector('.document')!, NodeFilter.SHOW_TEXT);
+    for (let n = m.nextNode(); n; n = m.nextNode()) {
+      const i = (n as Text).data.indexOf(cherché);
+      if (i < 0) continue;
+      (document.querySelector('.document') as HTMLElement).focus();
+      getSelection()!.setBaseAndExtent(n, i, n, i + cherché.length);
+      return;
+    }
+    throw new Error(`« ${cherché} » introuvable`);
+  }, passage);
+  await page.waitForTimeout(60);
+}
+const entrée = (page: Page, libellé: string | RegExp) => page.locator('.popup .menu-item', { hasText: libellé }).first().click();
+const valider = (page: Page) => page.locator('dialog[open] button[type="submit"]').click();
+const page1 = (page: Page) => page.locator('.status-page');
+
+test.describe('pages', () => {
+  const long = (n: number) => Array.from({ length: n }, (_, i) => p(`${i + 1}. ${PHRASE.repeat(4)}`));
+
+  test('un long texte se répartit en pages de la bonne hauteur, et le PDF en a autant', async ({ page }) => {
+    await ouvrir(page, [titre('Début'), ...long(30), titre('Fin'), p('Dernier')]);
+    await expect(page1(page)).toHaveText(/^Page 1 sur [3-5]$/);
+    const hauteurs = await page.evaluate(() => {
+      const débuts = [...document.querySelectorAll('.cale-debut')].map((e) => e.getBoundingClientRect().top);
+      return [...document.querySelectorAll('.cale-fin')].map((e, i) => e.getBoundingClientRect().bottom - débuts[i]);
+    });
+    for (const h of hauteurs) expect(Math.abs(h - (297 * 96) / 25.4)).toBeLessThan(0.6);
+    const pdf = (await page.pdf({ preferCSSPageSize: true, printBackground: true })).toString('latin1');
+    expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(hauteurs.length);
+  });
+
+  test('la page se met en paysage et ses marges tournent avec elle', async ({ page }) => {
+    await ouvrir(page, [p('Un'), p('Deux')]);
+    await cliquer(page, '.tb-marges');
+    await entrée(page, 'Étroites');
+    await cliquer(page, '.tb-orientation');
+    await entrée(page, 'Paysage');
+    await expect.poll(() => page.locator('.sheet').evaluate((e) => Math.round((e as HTMLElement).offsetWidth))).toBe(Math.round((297 * 96) / 25.4));
+    expect(await document_(page).evaluate((e) => Math.round(parseFloat(getComputedStyle(e).paddingLeft)))).toBe(Math.round((13 * 96) / 25.4));
+  });
+
+  test("numéros de page, en-tête avec le nom du document, rien sur la première page", async ({ page }) => {
+    await ouvrir(page, [...long(20)]);
+    await cliquer(page, '.tb-numeros');
+    await entrée(page, 'Page 1 sur 5');
+    await expect(page.locator('.bande-pied').first()).toHaveText(/^Page 1 sur [2-4]$/);
+    await expect(page.locator('.bande-pied').nth(1)).toHaveText(/^Page 2 sur [2-4]$/);
+    await cliquer(page, '[data-action="page:bandes"]');
+    await page.locator('dialog[open]').getByLabel('En-tête : à gauche').fill('{titre}');
+    await page.locator('dialog[open]').getByLabel('Rien sur la première page').check();
+    await valider(page);
+    await expect(page.locator('.bande-entete').nth(1)).toHaveText('Rapport');
+    await expect(page.locator('.bande-entete').first()).toHaveText('');
+    await expect(page.locator('.bande-pied').first()).toHaveText('');
+  });
+
+  test('la vue sans pages retire les coupures, puis les remet', async ({ page }) => {
+    await ouvrir(page, long(20));
+    await expect(page.locator('.cale-fente').first()).toBeAttached();
+    await cliquer(page, '[data-action="view:web"]');
+    await expect(page.locator('.cale-fente')).toHaveCount(0);
+    await expect(page1(page)).toBeHidden();
+    await cliquer(page, '[data-action="view:web"]');
+    await expect(page.locator('.cale-fente').first()).toBeAttached();
+  });
+
+  test('Ctrl+Entrée commence une nouvelle page', async ({ page }) => {
+    await ouvrir(page, [p('Un'), p('Deux')]);
+    await document_(page).locator('p').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Control+Enter');
+    await expect(page1(page)).toHaveText(/ sur 2$/);
+  });
+});
+
+test.describe('styles et texte', () => {
+  test('la galerie applique un style ; le modifier change tous les titres', async ({ page }) => {
+    await ouvrir(page, [p('Premier titre'), p('Texte'), titre('Autre titre')]);
+    await document_(page).locator('p').first().click();
+    await page.locator('.galerie-styles [data-style="titre1"]').click();
+    await expect(document_(page).locator('h1')).toHaveCount(2);
+    await cliquer(page, '.tb-style');
+    await entrée(page, 'Modifier « Titre 1 »');
+    await page.locator('dialog[open]').getByLabel('Taille').fill('40');
+    await valider(page);
+    for (const h of await document_(page).locator('h1').all()) await expect(h).toHaveCSS('font-size', '53.3333px');
+  });
+
+  test('un nouveau style garde la mise en forme de la sélection', async ({ page }) => {
+    await ouvrir(page, [p('Encadré'), p('Suite')]);
+    await choisir(page, 'Encadré');
+    await cliquer(page, '[data-action="format:bold"]');
+    await cliquer(page, '.tb-style');
+    await entrée(page, 'Nouveau style');
+    await page.locator('dialog[open]').getByLabel('Nom').fill('À retenir');
+    await valider(page);
+    await expect(page.locator('.galerie-styles .style-tuile', { hasText: 'À retenir' })).toHaveAttribute('aria-pressed', 'true');
+    await document_(page).locator('p').nth(1).click();
+    await page.locator('.galerie-styles .style-tuile', { hasText: 'À retenir' }).click();
+    await expect(document_(page).locator('p').nth(1)).toHaveCSS('font-weight', '700');
+  });
+
+  test('la casse, puis le pinceau', async ({ page }) => {
+    await ouvrir(page, [{ type: 'paragraph', content: [t('le '), t('chat', { type: 'bold' }), t(' noir')] }, p('autre passage')]);
+    await choisir(page, 'chat');
+    await page.locator('.document').press('Control+a');
+    await page.getByRole('button', { name: 'Majuscules et minuscules' }).click();
+    await entrée(page, 'Majuscule À Chaque Mot');
+    await expect(document_(page).locator('p').first()).toHaveText('Le Chat Noir');
+    await expect(document_(page).locator('strong')).toHaveText('Chat');
+    await choisir(page, 'Chat');
+    await page.locator('[data-action="format:painter"]').click();
+    await document_(page).getByText('Passage').dblclick({ position: { x: 60, y: 8 } });
+    await expect(document_(page).locator('strong')).toHaveCount(2);
+    await expect(page.locator('[data-action="format:painter"]')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('la frappe corrige la typographie, sauf si on le refuse', async ({ page }) => {
+    await ouvrir(page, [p('A'), p('B')]);
+    await document_(page).locator('p').first().click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' "oui" ... --> (c)');
+    await expect(document_(page).locator('p').first()).toHaveText('A «\u00a0oui\u00a0» … → ©');
+    await cliquer(page, '[aria-label="Corriger la typographie pendant la frappe"]');
+    await document_(page).locator('p').nth(1).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' "non"...');
+    await expect(document_(page).locator('p').nth(1)).toHaveText('B "non"...');
+  });
+
+  test('paragraphe : retraits, espaces et bordure par la fenêtre de réglages', async ({ page }) => {
+    await ouvrir(page, [p('Un'), p('Deux')]);
+    await document_(page).locator('p').first().click();
+    await page.getByRole('button', { name: 'Tous les réglages de paragraphe' }).click();
+    const d = page.locator('dialog[open]');
+    await d.getByLabel('Retrait à gauche').fill('2');
+    await d.getByLabel('Espace après').fill('30');
+    await d.getByLabel('Bordure').selectOption('cadre');
+    await valider(page);
+    const un = document_(page).locator('p').first();
+    await expect(un).toHaveCSS('margin-bottom', '40px');
+    expect(await un.evaluate((e) => parseFloat(getComputedStyle(e).marginLeft))).toBeCloseTo((20 * 96) / 25.4, 0);
+    await expect(un).toHaveCSS('border-top-style', 'solid');
+  });
+});
+
+test.describe('références', () => {
+  test('le sommaire suit les titres et leurs pages, et un clic y mène', async ({ page }) => {
+    await ouvrir(page, [p('Haut'), titre('Chapitre un'), { type: 'pageBreak' }, titre('Chapitre deux'), p('Fin')]);
+    await document_(page).locator('p').first().click();
+    await cliquer(page, '[data-action="insert:toc"]');
+    const lignes = page.locator('nav[data-sommaire] li');
+    await expect(lignes).toHaveCount(2);
+    await expect(lignes.nth(1).locator('.sommaire-page')).toHaveText('2');
+    await document_(page).locator('h1').first().click();
+    await page.waitForTimeout(100);
+    await page.keyboard.press('End');
+    await page.keyboard.type(' bis');
+    await expect(lignes.first().locator('.sommaire-texte')).toHaveText('Chapitre un bis');
+    await lignes.nth(1).click();
+    await expect(page1(page)).toHaveText('Page 2 sur 2');
+  });
+
+  test('une note se numérote, se lit en bas de page, se modifie et se supprime', async ({ page }) => {
+    await ouvrir(page, [p('Un texte'), p('Fin')]);
+    await document_(page).locator('p').first().click();
+    await cliquer(page, '[data-action="insert:note"]');
+    await page.locator('dialog[open] textarea').fill('Première version');
+    await valider(page);
+    const note = page.locator('.cale .notes-page li');
+    await expect(note).toHaveText('Première version');
+    await note.click();
+    await page.locator('dialog[open] textarea').fill('Texte corrigé');
+    await valider(page);
+    await expect(note).toHaveText('Texte corrigé');
+    await note.click();
+    await page.locator('dialog[open]').getByRole('button', { name: 'Supprimer la note' }).click();
+    await expect(page.locator('.document sup.note')).toHaveCount(0);
+  });
+
+  test('le plan montre les titres et suit le curseur', async ({ page }) => {
+    await ouvrir(page, [titre('Alpha'), p('a'), titre('Bêta', 2), p('b')]);
+    await cliquer(page, '[data-action="view:outline"]');
+    await expect(page.locator('.plan-titre')).toHaveText([/Alpha/, /Bêta/]);
+    await page.locator('.plan-titre').nth(1).click();
+    await expect(page.locator('.plan-titre').nth(1)).toHaveAttribute('aria-current', 'true');
+  });
+});
+
+test.describe('relecture', () => {
+  test('commenter, répondre, régler, supprimer', async ({ page }) => {
+    await ouvrir(page, [p('Un passage à revoir ici'), p('Fin')]);
+    await choisir(page, 'passage');
+    await cliquer(page, '[data-action="review:comment"]');
+    await page.locator('dialog[open] textarea').fill('Trop vague');
+    await valider(page);
+    await expect(document_(page).locator('.commentaire')).toHaveText('passage');
+    const carte = page.locator('.volet-relecture .carte');
+    await expect(carte).toContainText('Trop vague');
+    await carte.getByLabel('Répondre au commentaire').fill('Je précise');
+    await page.keyboard.press('Enter');
+    await expect(carte).toContainText('Je précise');
+    await carte.getByRole('button', { name: 'Marquer comme réglé' }).click();
+    await expect(carte).toHaveClass(/est-résolue/);
+    await carte.getByRole('button', { name: 'Supprimer le commentaire' }).click();
+    await expect(document_(page).locator('.commentaire')).toHaveCount(0);
+    await expect(document_(page).locator('p').first()).toHaveText('Un passage à revoir ici');
+  });
+
+  test('le suivi garde ce qui est ajouté et retiré ; tout accepter, tout refuser', async ({ page }) => {
+    await ouvrir(page, [p('Le chat dort'), p('Fin')]);
+    const un = document_(page).locator('p').first();
+    await un.click();
+    await cliquer(page, '[data-action="review:track"]');
+    await expect(page.locator('.status-suivi')).toBeVisible();
+    await choisir(page, 'chat');
+    await page.keyboard.type('chien');
+    await expect(un.locator('ins')).toHaveText('chien');
+    await expect(un.locator('del')).toHaveText('chat');
+    await page.keyboard.type(' roux');
+    await expect(un.locator('ins')).toHaveText('chien roux');
+    await page.keyboard.press('Backspace');
+    await expect(un.locator('ins')).toHaveText('chien rou');
+    await page.getByRole('button', { name: 'Accepter la modification : plus de choix' }).click();
+    await page.locator('.popup [data-action="review:accept-all"]').click();
+    await expect(un.locator('ins, del')).toHaveCount(0);
+    await expect(un).toHaveText('Le chien rou dort');
+    await choisir(page, 'Le');
+    await page.keyboard.press('Delete');
+    await expect(un.locator('del')).toHaveText('Le');
+    await page.getByRole('button', { name: 'Refuser la modification : plus de choix' }).click();
+    await page.locator('.popup [data-action="review:reject-all"]').click();
+    await expect(un).toHaveText(/^Le chien/);
+    await expect(un.locator('del')).toHaveCount(0);
+  });
+
+  test('pendant le suivi, un paragraphe coupé puis recollé reste entier', async ({ page }) => {
+    await ouvrir(page, [p('Bonjour le monde'), p('Fin')], { suivi: true });
+    const un = document_(page).locator('p').first();
+    await un.click();
+    await page.keyboard.press('Home');
+    for (let i = 0; i < 7; i++) await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(document_(page).locator('p')).toHaveCount(3);
+    await page.keyboard.press('Backspace');
+    await expect(document_(page).locator('p')).toHaveCount(2);
+    await expect(un).toHaveText('Bonjour le monde');
+  });
+});
+
+test.describe('objets', () => {
+  test('la grille insère un tableau à la bonne taille ; fond, bordures et fusion', async ({ page }) => {
+    await ouvrir(page, [p('Haut'), p('Fin')]);
+    await document_(page).locator('p').first().click();
+    await cliquer(page, '.tb-table');
+    await page.locator('.grille-case[data-r="3"][data-c="4"]').hover();
+    await expect(page.locator('.grille-légende')).toHaveText('4 × 3');
+    await page.locator('.grille-case[data-r="3"][data-c="4"]').click();
+    const tableau = document_(page).locator('table');
+    await expect(tableau.locator('tr')).toHaveCount(3);
+    await expect(tableau.locator('th')).toHaveCount(4);
+    await tableau.locator('td').first().click();
+    await cliquer(page, '[aria-label="Sans bordure"]');
+    await expect(tableau).toHaveAttribute('data-bordures', 'aucune');
+    await page.locator('#panneau-tableau .tb-cellule-fond .rb-flèche').click();
+    await page.locator('.color-popup button[aria-label]').nth(5).click();
+    await expect(tableau.locator('td').first()).toHaveAttribute('style', /background-color/);
+    await tableau.locator('td').first().click();
+    await page.keyboard.down('Shift');
+    await tableau.locator('td').nth(1).click();
+    await page.keyboard.up('Shift');
+    await page.locator('[data-action="table:mergeCells"]').click();
+    await expect(tableau.locator('td').first()).toHaveAttribute('colspan', '2');
+  });
+
+  test("l'image se redimensionne avec un coin et se place à côté du texte", async ({ page }) => {
+    await ouvrir(page, [{ type: 'paragraph', content: [{ type: 'image', attrs: { src: POINT, width: 200, height: 100 } }, t(PHRASE.repeat(5))] }, p('Fin')]);
+    const image = document_(page).locator('img').first();
+    await image.click();
+    const coin = await page.locator('.poignée-bd').boundingBox();
+    await page.mouse.move(coin!.x + 5, coin!.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(coin!.x + 105, coin!.y + 20, { steps: 4 });
+    await page.mouse.up();
+    await expect(image).toHaveAttribute('width', '300');
+    await expect(image).toHaveAttribute('height', '150');
+    await cliquer(page, '#panneau-image [aria-label="À gauche du texte"]');
+    await expect(image).toHaveCSS('float', 'left');
+    await page.locator('[data-action="image:settings"]').click();
+    await page.locator('dialog[open]').getByRole('button', { name: "Taille d'origine" }).click();
+    await expect(image).not.toHaveAttribute('width', /./);
+  });
+
+  test('zone de texte et colonnes', async ({ page }) => {
+    await ouvrir(page, [p(PHRASE.repeat(6)), p('Fin')]);
+    await document_(page).locator('p').first().click();
+    await cliquer(page, '.tb-colonnes');
+    await entrée(page, 'Deux');
+    await expect(document_(page).locator('.colonnes')).toHaveCSS('column-count', '2');
+    await cliquer(page, '.tb-colonnes');
+    await entrée(page, 'Une seule');
+    await expect(document_(page).locator('.colonnes')).toHaveCount(0);
+    await document_(page).locator('p').last().click();
+    await cliquer(page, '[data-action="insert:zone"]');
+    await expect(document_(page).locator('.zone-texte')).toHaveCount(1);
+    await page.keyboard.type('Dans la zone');
+    await expect(document_(page).locator('.zone-texte')).toContainText('Dans la zone');
+  });
+
+  test('la règle déplace le retrait et la marge', async ({ page }) => {
+    await ouvrir(page, [p('Un'), p('Deux')]);
+    await document_(page).locator('p').first().click();
+    const glisser = async (sélecteur: string, dx: number) => {
+      const b = (await page.locator(sélecteur).boundingBox())!;
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + b.width / 2 + dx, b.y + b.height / 2, { steps: 4 });
+      await page.mouse.up();
+    };
+    await glisser('.regle-retrait', 76);
+    await expect.poll(() => document_(page).locator('p').first().evaluate((e) => Math.round(parseFloat(getComputedStyle(e).marginLeft)))).toBe(Math.round((20 * 96) / 25.4));
+    await glisser('.regle-marge-droite', -76);
+    await expect.poll(() => document_(page).evaluate((e) => Math.round(parseFloat(getComputedStyle(e).paddingRight)))).toBe(Math.round((45 * 96) / 25.4));
+  });
+
+  test('le clic droit propose ce qui convient à cet endroit', async ({ page }) => {
+    await ouvrir(page, [{ type: 'table', content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [p('Case')] }] }] }, p('Fin')]);
+    await document_(page).locator('td').click();
+    await document_(page).locator('td').click({ button: 'right' });
+    await choisirContexte(page, 'Colonne à droite');
+    await expect(document_(page).locator('td')).toHaveCount(2);
+    await document_(page).locator('p').last().click({ button: 'right' });
+    const lignes = (await journal(page)).contextes.at(-1)!.map((l) => l.label);
+    expect(lignes).toContain('Paragraphe…');
+    expect(lignes).not.toContain('Fusionner les cellules');
+  });
+
+  test('un caractère spécial et les statistiques', async ({ page }) => {
+    await ouvrir(page, [p('Trois petits mots'), p('Fin')]);
+    await document_(page).locator('p').last().click();
+    await page.keyboard.press('End');
+    await cliquer(page, '.tb-signes');
+    await page.getByRole('button', { name: 'Ω', exact: true }).click();
+    await expect(document_(page).locator('p').last()).toHaveText('FinΩ');
+    await page.keyboard.press('Escape');
+    await ongletDuRuban(page, 'revision');
+    await page.locator('[data-action="review:stats"]').click();
+    await expect(page.locator('.statistiques')).toContainText('Mots4');
+  });
+});

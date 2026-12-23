@@ -11,47 +11,6 @@
   padding: 24px 16px 48px;
 }
 
-/* La feuille reste blanche dans tous les thèmes : ce qu'on voit est ce qui sera imprimé. */
-.sheet {
-  color-scheme: light; /* les cases à cocher et barres de défilement de la feuille restent claires, même en thème sombre */
-  --zoom: 1;
-  zoom: var(--zoom);
-  width: min(210mm, 100%);
-  min-height: 297mm;
-  margin: 0 auto;
-  padding: clamp(20px, 10%, 25.4mm);
-  background: #ffffff;
-  color: #111111;
-  box-shadow: var(--shadow);
-}
-
-.document {
-  min-height: 240mm;
-  outline: none;
-  font-family: Arial, 'Liberation Sans', Helvetica, sans-serif;
-  font-size: 12pt;
-  line-height: 1.35;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.document p {
-  margin: 0 0 0.6em;
-}
-.document h1,
-.document h2,
-.document h3,
-.document h4,
-.document h5,
-.document h6 {
-  margin: 0.9em 0 0.4em;
-  line-height: 1.2;
-}
-.document h1 { font-size: 24pt; }
-.document h2 { font-size: 18pt; }
-.document h3 { font-size: 14pt; }
-.document h4 { font-size: 12pt; }
-.document h5 { font-size: 11pt; }
-.document h6 { font-size: 10pt; }
 .document ul,
 .document ol {
   margin: 0 0 0.6em;
@@ -64,18 +23,12 @@
   margin: 0 0 0.6em;
   padding-left: 1em;
   border-left: 3px solid #aab2c0;
-  color: #444a57;
 }
 .document pre {
   margin: 0 0 0.6em;
   padding: 0.6em 0.8em;
   border-radius: 4px;
   background: #f3f4f6;
-  font-family: 'Courier New', 'Liberation Mono', monospace;
-  font-size: 10pt;
-}
-.document code {
-  font-family: 'Courier New', 'Liberation Mono', monospace;
 }
 .document hr {
   margin: 1em 0;
@@ -93,6 +46,10 @@
   max-width: 100%;
   height: auto;
   vertical-align: bottom;
+}
+/* Une image étirée garde les proportions voulues, pas celles du fichier. */
+.document img[width][height] {
+  aspect-ratio: attr(width type(<number>)) / attr(height type(<number>));
 }
 .document img.ProseMirror-selectednode {
   outline: 2px solid #2456d6;
@@ -148,20 +105,22 @@
 .document .page-break {
   position: relative;
   height: 0;
-  margin: 22px 0;
-  border-top: 1px dashed #aab2c0;
-  break-after: page;
+  margin: 0;
 }
 .document .page-break::after {
   content: 'Saut de page';
   position: absolute;
-  top: -9px;
-  left: 50%;
-  padding: 0 8px;
-  transform: translateX(-50%);
-  background: #ffffff;
+  top: 2px;
+  right: 0;
+  left: 0;
+  border-top: 1px dashed #aab2c0;
   color: #7c8798;
-  font: 11px var(--font-ui);
+  font: 11px/1.4 var(--font-ui);
+  text-align: center;
+}
+.document .page-break.ProseMirror-selectednode::after {
+  border-color: #2456d6;
+  color: #2456d6;
 }
 
 .search-match {
@@ -203,24 +162,24 @@
 }
 
 @media print {
-  @page {
-    size: A4;
-    margin: 20mm;
-  }
   html,
   body,
   #app,
   .editor-view,
-  .workspace {
-    height: auto;
-    overflow: visible;
-    background: #ffffff;
+  .workspace,
+  .plan-de-travail {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: none !important;
   }
-  .toolbar,
-  .findbar,
-  .statusbar,
+  .editor-view > :not(.plan-de-travail),
+  .plan-de-travail > :not(.colonne-document),
+  .colonne-document > :not(.workspace),
+  .workspace > :not(.sheet),
   .toasts,
   .popup,
+  .poignées,
   dialog {
     display: none !important;
   }
@@ -229,24 +188,32 @@
   }
   .sheet {
     zoom: 1;
-    width: auto;
-    min-height: 0;
-    padding: 0;
+    margin: 0;
     box-shadow: none;
+    print-color-adjust: exact;
   }
   .document {
-    min-height: 0;
+    orphans: 1; /* les lignes seules sont déjà évitées en choisissant les coupures */
+    widows: 1;
   }
-  .document .page-break {
-    margin: 0;
-    border: 0;
+  .cale-fente {
+    display: none;
+  }
+  .cale:not(.cale-premiere) .cale-debut {
+    break-before: page;
+  }
+  .cale-fin {
+    height: calc(var(--hauteur) - 1px); /* un cheveu de moins : jamais de page vide à cause d'un arrondi */
+  }
+  .cale-debut:hover .bande,
+  .cale-fin:hover .bande {
+    outline: 0;
   }
   .document .page-break::after {
     content: none;
   }
-  .search-match,
-  .search-match-current {
-    background: none;
+  .document :is(.commentaire, .search-match, .search-match-current) {
+    background: none !important;
     outline: none;
   }
 }
@@ -318,4 +285,70 @@
   .document .media-block {
     display: none;
   }
+}
+
+/* Zones de texte, colonnes, images habillées, bordures de tableau */
+.document .zone-texte {
+  box-sizing: border-box;
+  margin: 0 0 0.6em;
+  padding: 6px 10px;
+}
+.document .zone-texte > :last-child,
+.document :is(td, th) > :last-child {
+  margin-bottom: 0;
+}
+.document .colonnes {
+  margin: 0 0 0.6em;
+}
+.document [data-habillage] {
+  position: relative;
+  z-index: 1; /* reste à portée de la souris quand elle descend dans la marge */
+}
+.document [data-habillage='gauche'] {
+  float: left;
+  margin: 2px 14px 6px 0;
+}
+.document [data-habillage='droite'] {
+  float: right;
+  margin: 2px 0 6px 14px;
+}
+.document [data-habillage='centre'] {
+  display: block;
+  margin: 4px auto 8px;
+}
+.document table[data-bordures] :is(td, th) {
+  border-color: transparent;
+}
+.document table[data-bordures='lignes'] :is(td, th) {
+  border-bottom-color: #999;
+  border-top-color: #999;
+}
+.document table[data-bordures='exterieures'] {
+  outline: 1px solid #999;
+  outline-offset: -1px;
+}
+.document table[data-bordures='aucune']:hover :is(td, th) {
+  border: 1px dotted #c3c8d1;
+}
+
+/* Relecture */
+.document .commentaire {
+  background: rgb(255 214 92 / 0.38);
+  border-bottom: 1.5px solid #e0b000;
+  cursor: pointer;
+}
+.document .commentaire.est-choisi {
+  background: rgb(255 196 0 / 0.65);
+}
+.document .commentaire.est-résolu {
+  background: none;
+  border-bottom: 1px dotted #b0b6c0;
+}
+.document ins[data-date] {
+  color: #0b6b3a;
+  text-decoration: underline;
+}
+.document del[data-date] {
+  color: #b42318;
+  text-decoration: line-through;
 }

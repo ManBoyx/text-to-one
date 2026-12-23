@@ -23,11 +23,11 @@ test.describe('éditeur', () => {
     await page.keyboard.press('Control+A');
     await cliquer(page, '[data-action="format:bold"]');
     await expect(zone.locator('strong')).toHaveText('Bonjour le monde');
-    await choisirDansListe(page, '.tb-style', 'h2');
+    await page.locator('.galerie-styles [data-style="titre2"]').click();
     await expect(zone.locator('h2')).toHaveCount(1);
     await cliquer(page, '[data-action="format:align-center"]');
     await expect(zone.locator('h2')).toHaveAttribute('style', /text-align: center/);
-    await choisirDansListe(page, '.tb-style', 'p');
+    await page.locator('.galerie-styles [data-style="normal"]').click();
     await zone.locator('p').first().click(); // l'éditeur ajoute un paragraphe vide après un titre : on n'en veut qu'un
     await cliquer(page, '[data-action="format:bullet-list"]');
     await expect(zone.locator('ul li')).toHaveCount(1);
@@ -42,7 +42,8 @@ test.describe('éditeur', () => {
     await page.keyboard.press('Control+A');
     await choisirDansListe(page, '.tb-font', 'Georgia');
     await choisirDansListe(page, '.tb-size', '18pt');
-    await choisirDansListe(page, '.tb-lineheight', '1.5');
+    await page.locator('.tb-lineheight').click();
+    await page.locator('[data-action="interligne-1.5"]').click();
     await expect(zone.locator('span[style*="Georgia"]')).toHaveCount(1);
     await expect(zone.locator('span[style*="18pt"]')).toHaveCount(1);
     await expect(zone.locator('p')).toHaveAttribute('style', /line-height: 1.8/); // 1,5 ligne, comme Word et Google Docs l’écrivent
@@ -54,10 +55,9 @@ test.describe('éditeur', () => {
     const zone = page.locator('.ProseMirror');
     await zone.click();
     await cliquer(page, '.tb-table');
-    await page.getByRole('menuitem', { name: 'Insérer un tableau 3 × 3' }).click();
+    await page.locator('.grille-case[data-r="3"][data-c="3"]').click();
     await expect(zone.locator('td, th')).toHaveCount(9);
-    await cliquer(page, '.tb-table');
-    await page.getByRole('menuitem', { name: 'Ajouter une ligne en dessous' }).click();
+    await cliquer(page, '[data-action="table:addRowAfter"]');
     await expect(zone.locator('tr')).toHaveCount(4);
   });
 

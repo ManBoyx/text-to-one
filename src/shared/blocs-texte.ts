@@ -1,8 +1,9 @@
 import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core';
 import { Image } from '@tiptap/extension-image';
-import { Table, TableCell, TableHeader } from '@tiptap/extension-table';
+import { Table, TableCell, TableHeader, TableView } from '@tiptap/extension-table';
 import { TextStyle } from '@tiptap/extension-text-style';
 import { Underline } from '@tiptap/extension-underline';
+import { TextSelection } from '@tiptap/pm/state';
 import { COULEUR } from './mise-en-page';
 
 const parmi = (liste: readonly string[], v: unknown): string | null => (typeof v === 'string' && liste.includes(v) ? v : null);
@@ -70,7 +71,7 @@ const attributsDeRévision = () => ({
   date: { default: '', parseHTML: (e: HTMLElement) => (e.dataset.date ?? '').slice(0, 40), renderHTML: (a: Record<string, unknown>) => ({ 'data-date': a.date }) },
 });
 /** Du texte ajouté pendant le suivi des modifications. */
-export const Insertion = Mark.create({ name: 'insertion', excludes: 'insertion', addAttributes: attributsDeRévision, parseHTML: () => [{ tag: 'ins[data-date]' }], renderHTML: ({ HTMLAttributes }) => ['ins', HTMLAttributes, 0] });
+export const Insertion = Mark.create({ name: 'insertion', excludes: 'insertion', inclusive: false, addAttributes: attributsDeRévision, parseHTML: () => [{ tag: 'ins[data-date]' }], renderHTML: ({ HTMLAttributes }) => ['ins', HTMLAttributes, 0] });
 /** Du texte retiré pendant le suivi des modifications : il reste dans le document jusqu'à ce qu'on accepte. */
 export const Suppression = Mark.create({ name: 'suppression', excludes: 'suppression', inclusive: false, addAttributes: attributsDeRévision, parseHTML: () => [{ tag: 'del[data-date]' }], renderHTML: ({ HTMLAttributes }) => ['del', HTMLAttributes, 0] });
 
@@ -119,7 +120,18 @@ export const Sommaire = Node.create({
   parseHTML: () => [{ tag: 'nav[data-sommaire]' }],
   renderHTML: ({ HTMLAttributes }) => ['nav', mergeAttributes(HTMLAttributes, { 'data-sommaire': '' })],
   addCommands() {
-    return { insérerSommaire: () => ({ commands }) => commands.insertContent({ type: this.name }) };
+    return {
+      insérerSommaire:
+        () =>
+        ({ chain }) =>
+          chain()
+            .insertContent({ type: this.name })
+            .command(({ tr }) => {
+              tr.setSelection(TextSelection.near(tr.doc.resolve(tr.selection.to), 1)); // on continue d'écrire après, sans risquer de l'effacer
+              return true;
+            })
+            .run(),
+    };
   },
 });
 
@@ -191,7 +203,27 @@ export const ImageIntégrée = Image.extend({
 export const BORDURES_DE_TABLEAU = ['aucune', 'exterieures', 'lignes'] as const;
 export const VERTICAUX = ['middle', 'bottom'] as const;
 
+/** Le tableau à l'écran : celui de TipTap ne reporte pas les bordures choisies. */
+class VueDeTableau extends TableView {
+  constructor(...args: ConstructorParameters<typeof TableView>) {
+    super(...args);
+    this.border(args[0].attrs.bordures);
+  }
+  private border(mode: unknown): void {
+    if (mode) this.table.dataset.bordures = String(mode);
+    else delete this.table.dataset.bordures;
+  }
+  override update(noeud: Parameters<TableView['update']>[0]): boolean {
+    if (!super.update(noeud)) return false;
+    this.border(noeud.attrs.bordures);
+    return true;
+  }
+}
+
 export const Tableau = Table.extend({
+  addOptions() {
+    return { ...this.parent!(), View: VueDeTableau };
+  },
   addAttributes() {
     return { ...this.parent?.(), bordures: { default: null, parseHTML: (e: HTMLElement) => parmi(BORDURES_DE_TABLEAU, e.dataset.bordures) ?? (e.getAttribute('border') === '0' ? 'aucune' : null), renderHTML: (a: Record<string, unknown>) => (a.bordures ? { 'data-bordures': a.bordures } : {}) } };
   },

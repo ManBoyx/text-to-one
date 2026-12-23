@@ -19,6 +19,8 @@ export const IPC = {
   clearRecovery: 'tto:clear-recovery',
   closeWindow: 'tto:close-window',
   openExternal: 'tto:open-external',
+  contextEntries: 'tto:context-entries',
+  contextAction: 'tto:context-action',
   menu: 'tto:menu',
   openRequest: 'tto:open-request',
 } as const;

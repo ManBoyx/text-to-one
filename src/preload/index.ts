@@ -23,6 +23,12 @@ const pont: Bridge = {
   clearRecovery: (id) => ipcRenderer.invoke(IPC.clearRecovery, id),
   closeWindow: () => ipcRenderer.send(IPC.closeWindow),
   openExternal: (url) => ipcRenderer.send(IPC.openExternal, url),
+  prepareContextMenu: (lignes) => ipcRenderer.send(IPC.contextEntries, lignes),
+  onContextAction: (rappel) => {
+    ipcRenderer.on(IPC.contextAction, (_événement, id: unknown) => {
+      if (typeof id === 'string') rappel(id);
+    });
+  },
   onMenu: (rappel) => {
     ipcRenderer.on(IPC.menu, (_événement, action: unknown) => {
       if (isMenuAction(action)) rappel(action);

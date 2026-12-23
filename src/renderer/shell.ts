@@ -10,6 +10,7 @@ import { montrerAccueil } from './home';
 import { isThemeId } from '../shared/themes';
 import { setTheme } from './ui/theme';
 import { ouvrirThèmes } from './ui/theme-dialog';
+import { brancherContexte } from './ui/contexte';
 import { showNotice } from './ui/toast';
 
 /** La coquille de la fenêtre : montre l'accueil ou un document, et relaie ce que dit le processus principal. */
@@ -22,6 +23,7 @@ export class Shell {
   ) {}
 
   async start(): Promise<void> {
+    brancherContexte(this.bridge);
     this.bridge.onMenu((action) => void this.surMenu(action));
     this.bridge.onOpenRequest((demande) => void this.ouvrir(demande));
     const initiale = await this.bridge.init();

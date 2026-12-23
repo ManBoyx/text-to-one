@@ -1,9 +1,10 @@
-import { Editor, type JSONContent } from '@tiptap/core';
+import { Editor, type AnyExtension, type JSONContent } from '@tiptap/core';
 import { CharacterCount } from '@tiptap/extensions';
 import { buildExtensions } from '../../shared/schema';
 import type { Notice } from '../document-controller';
 import { fr } from '../fr';
 import { fichiersMédia, lireMédia } from '../ui/media-picker';
+import { Pages, type OptionsDePages } from './pages';
 import { Recherche } from './search';
 
 export const EMPTY_DOC: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] };
@@ -22,10 +23,12 @@ export function lireEnAdresse(fichier: File): Promise<string> {
 
 const imagesDe = (liste: FileList | null | undefined): File[] => Array.from(liste ?? []).filter((f) => TYPES_IMAGE.test(f.type));
 
-export function créerÉditeur(élément: HTMLElement, notify: (notice: Notice) => void, surFormule?: (position: number) => void): Editor {
+export interface OptionsDÉditeur { notify: (notice: Notice) => void; surFormule?: (position: number) => void; feuille: HTMLElement; pages: OptionsDePages; extensions?: AnyExtension[] }
+
+export function créerÉditeur(élément: HTMLElement, { notify, surFormule, feuille, pages, extensions = [] }: OptionsDÉditeur): Editor {
   const éditeur: Editor = new Editor({
     element: élément,
-    extensions: [...buildExtensions({ onEdit: surFormule }), CharacterCount, Recherche],
+    extensions: [...buildExtensions({ onEdit: surFormule }), CharacterCount, Recherche, Pages.configure({ options: pages, feuille }), ...extensions],
     content: EMPTY_DOC,
     editorProps: {
       attributes: {

@@ -65,6 +65,9 @@ export interface WindowState {
   app?: AppKind | null;
 }
 
+/** Une ligne que la fenêtre ajoute au menu du clic droit (tableau, image, commentaire…). */
+export interface ContextEntry { id?: string; label?: string; enabled?: boolean; separator?: true; sub?: ContextEntry[] }
+
 /** Ce que le processus principal demande d'afficher dans une fenêtre. */
 export type InitialRequest =
   | { type: 'new'; app?: AppKind; template?: string }
@@ -135,6 +138,9 @@ export interface Bridge {
   clearRecovery(id: string): Promise<void>;
   closeWindow(): void;
   openExternal(url: string): void;
+  /** À appeler pendant l'évènement « contextmenu » : ces lignes s'ajoutent au menu du système qui va s'ouvrir. */
+  prepareContextMenu(entries: ContextEntry[]): void;
+  onContextAction(callback: (id: string) => void): void;
   onMenu(callback: (action: MenuAction) => void): void;
   onOpenRequest(callback: (request: InitialRequest) => void): void;
 }

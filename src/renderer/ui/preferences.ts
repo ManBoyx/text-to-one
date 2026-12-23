@@ -8,10 +8,14 @@ export interface Préférences {
   auteur: string;
   /** Le vérificateur d'orthographe souligne les fautes. */
   orthographe: boolean;
+  /** Corrige pendant la frappe : guillemets français, points de suspension, flèches, fractions. */
+  typographie: boolean;
+  /** La règle au-dessus de la page. */
+  regle: boolean;
 }
 
 const CLÉ = 'tto.preferences';
-const DÉFAUTS: Préférences = { rubanCompact: false, enregistrementAuto: false, auteur: 'Moi', orthographe: true };
+const DÉFAUTS: Préférences = { rubanCompact: false, enregistrementAuto: false, auteur: 'Moi', orthographe: true, typographie: true, regle: true };
 const abonnés = new Set<(p: Préférences) => void>();
 let courantes: Préférences | null = null;
 
@@ -20,6 +24,8 @@ function lire(): Préférences {
   try {
     const brut = JSON.parse(localStorage.getItem(CLÉ) ?? '{}') as Record<string, unknown>;
     if (typeof brut.rubanCompact === 'boolean') p.rubanCompact = brut.rubanCompact;
+    if (typeof brut.typographie === 'boolean') p.typographie = brut.typographie;
+    if (typeof brut.regle === 'boolean') p.regle = brut.regle;
     if (typeof brut.enregistrementAuto === 'boolean') p.enregistrementAuto = brut.enregistrementAuto;
     if (typeof brut.orthographe === 'boolean') p.orthographe = brut.orthographe;
     if (typeof brut.auteur === 'string' && brut.auteur.trim()) p.auteur = brut.auteur.trim().slice(0, 80);

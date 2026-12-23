@@ -79,6 +79,8 @@ export function createFakeBridge(): FakeBridge {
     },
     openExternal: () => undefined,
     onMenu: () => undefined,
+    prepareContextMenu: () => undefined,
+    onContextAction: () => undefined,
     onOpenRequest: () => undefined,
   };
   return pont;

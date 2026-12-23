@@ -20,7 +20,7 @@ test.describe('fonctions en plus du texte', () => {
     await expect(zone).toContainText('26 septembre 2026 et 26 septembre 2026');
   });
 
-  test('le sommaire liste les titres, emboîtés, sous un intitulé en gras', async ({ page }) => {
+  test('le sommaire liste les titres et leurs niveaux, sous son intitulé', async ({ page }) => {
     await ouvrir(page);
     const zone = page.locator('.ProseMirror');
     await zone.click();
@@ -33,19 +33,19 @@ test.describe('fonctions en plus du texte', () => {
     await page.keyboard.type('# Conclusion');
     await page.keyboard.press('Enter');
     await cliquer(page, '[data-action="insert:toc"]');
-    await expect(zone.locator('strong', { hasText: 'Sommaire' })).toHaveCount(1);
-    await expect(zone.locator('ul > li')).toHaveCount(3);
-    await expect(zone.locator('ul ul > li')).toHaveText('Contexte');
-    await expect(zone.locator('ul > li').first().locator('> p')).toHaveText('Introduction');
+    const lignes = zone.locator('nav[data-sommaire] li');
+    await expect(zone.locator('.sommaire-titre')).toHaveText('Sommaire');
+    await expect(lignes).toHaveCount(3);
+    await expect(lignes.locator('.sommaire-texte')).toHaveText(['Introduction', 'Contexte', 'Conclusion']);
+    await expect(lignes.nth(1)).toHaveClass('niveau-2');
   });
 
-  test("sans titre, le sommaire l'explique au lieu de n'insérer rien", async ({ page }) => {
+  test("sans titre, le sommaire dit comment en avoir", async ({ page }) => {
     await ouvrir(page);
     await page.locator('.ProseMirror').click();
     await page.keyboard.type('Juste du texte');
     await cliquer(page, '[data-action="insert:toc"]');
-    await expect(page.locator('.toast-info')).toContainText('Aucun titre');
-    await expect(page.locator('.ProseMirror ul')).toHaveCount(0);
+    await expect(page.locator('.sommaire-vide')).toContainText('Titre 1');
   });
 
   test('le mode concentration cache les barres, et Échap ou le bouton les rendent', async ({ page }) => {

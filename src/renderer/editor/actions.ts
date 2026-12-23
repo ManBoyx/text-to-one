@@ -1,5 +1,4 @@
 import type { Editor } from '@tiptap/core';
-import { construireSommaire } from '../../shared/toc';
 import type { MenuAction } from '../../shared/bridge';
 import type { Notice } from '../document-controller';
 import { fr } from '../fr';
@@ -124,15 +123,9 @@ export async function runAction(action: EditorAction, éditeur: Editor, ui: Edit
       chaîne().insertContent(date).run();
       break;
     }
-    case 'insert:toc': {
-      const sommaire = construireSommaire(éditeur.getJSON());
-      if (!sommaire) {
-        ui.notify({ kind: 'info', text: fr.editor.noHeadings });
-        break;
-      }
-      chaîne().insertContent([{ type: 'paragraph', content: [{ type: 'text', text: fr.editor.tocTitle, marks: [{ type: 'bold' }] }] }, sommaire]).run();
+    case 'insert:toc':
+      chaîne().insérerSommaire().run();
       break;
-    }
     case 'view:focus':
       ui.toggleFocus();
       break;

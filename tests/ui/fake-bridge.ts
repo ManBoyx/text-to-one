@@ -19,6 +19,7 @@ export interface Journal {
   demandes: { type: string; app?: string; template?: string }[];
   oubliés: string[];
   renommages: [string, string][];
+  contextes: { id?: string; label?: string }[][];
 }
 
 /** Installe dans la page un faux pont qui remplace celui du processus principal, et note ce qu'on lui demande. */
@@ -27,13 +28,14 @@ export async function installerFauxPont(page: Page, options: OptionsPont = {}): 
     type Rappel = (valeur: unknown) => void;
     const menus: Rappel[] = [];
     const ouvertures: Rappel[] = [];
+    const contextes: Rappel[] = [];
     // Playwright transmet les octets sous forme de tableaux de nombres : on les remet en Uint8Array.
     const octets = (v: any) => {
       if (v?.file && Array.isArray(v.file.bytes)) v.file.bytes = Uint8Array.from(v.file.bytes);
       if (v && Array.isArray(v.bytes)) v.bytes = Uint8Array.from(v.bytes);
       return v;
     };
-    const journal = { enregistrements: [] as any[], états: [] as any[], secours: [] as any[], effacés: [] as string[], fermetures: 0, liens: [] as string[], pdf: [] as string[], impressions: 0, choix: [] as any[], demandes: [] as any[], oubliés: [] as string[], renommages: [] as any[] };
+    const journal = { enregistrements: [] as any[], états: [] as any[], secours: [] as any[], effacés: [] as string[], fermetures: 0, liens: [] as string[], pdf: [] as string[], impressions: 0, choix: [] as any[], demandes: [] as any[], oubliés: [] as string[], renommages: [] as any[], contextes: [] as any[] };
     const scénario: any = {
       prochainEnregistrement: { status: 'saved', path: '/docs/essai.tto', name: 'essai.tto' },
       prochaineOuverture: { status: 'cancelled' },
@@ -45,6 +47,7 @@ export async function installerFauxPont(page: Page, options: OptionsPont = {}): 
       journal,
       scénario,
       menu: (action: string) => menus.forEach((rappel) => rappel(action)),
+      contexte: (id: string) => contextes.forEach((rappel) => rappel(id)),
       ouvrir: (demande: unknown) => ouvertures.forEach((rappel) => rappel(octets(demande))),
     };
     (window as any).tto = {
@@ -103,6 +106,12 @@ export async function installerFauxPont(page: Page, options: OptionsPont = {}): 
       openExternal: (url: string) => {
         journal.liens.push(url);
       },
+      prepareContextMenu: (lignes: unknown[]) => {
+        journal.contextes.push(lignes);
+      },
+      onContextAction: (rappel: Rappel) => {
+        contextes.push(rappel);
+      },
       onMenu: (rappel: Rappel) => {
         menus.push(rappel);
       },
@@ -115,6 +124,14 @@ export async function installerFauxPont(page: Page, options: OptionsPont = {}): 
 
 export const journal = (page: Page): Promise<Journal> => page.evaluate(() => (window as any).__faux.journal);
 export const envoyerMenu = (page: Page, action: string): Promise<void> => page.evaluate((a) => (window as any).__faux.menu(a), action);
+/** Choisit une ligne ajoutée au menu du clic droit, d'après son libellé. */
+export const choisirContexte = (page: Page, libellé: string): Promise<void> =>
+  page.evaluate((cherché) => {
+    const chercher = (lignes: any[]): string | undefined => lignes.map((l) => (l.label === cherché ? l.id : chercher(l.sub ?? []))).find(Boolean);
+    const id = chercher((window as any).__faux.journal.contextes.at(-1) ?? []);
+    if (!id) throw new Error(`« ${cherché} » absent du clic droit`);
+    (window as any).__faux.contexte(id);
+  }, libellé);
 export const règler = (page: Page, nom: string, valeur: unknown): Promise<void> =>
   page.evaluate(([n, v]) => { (window as any).__faux.scénario[n as string] = v; }, [nom, valeur]);
 
