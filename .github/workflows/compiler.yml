@@ -1,0 +1,127 @@
+# Fabrique et essaie les fichiers installables de Text to One (Linux et Windows).
+# Rien n'est publié ici : les fichiers sortent dans l'artefact « publication ».
+name: Compiler
+
+on:
+  push:
+    branches: [compilation]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compiler-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (AppImage et deb)
+    # Ubuntu 22.04 : une glibc ancienne, donc des fichiers qui marchent sur plus de distributions.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Vérifier les types
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Outils pour l'affichage virtuel
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick
+      - name: Tests de la vraie application
+        run: xvfb-run -a npm run test:e2e
+      - name: Fabriquer l'AppImage et le deb
+        run: npx electron-builder --linux --publish never
+      - name: Essayer le deb et l'AppImage
+        run: .github/essais/linux.sh "$(node -p "require('./package.json').version")" release captures
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            release/*.AppImage
+            release/*.deb
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: captures-linux
+          retention-days: 7
+          if-no-files-found: ignore
+          path: captures
+
+  windows:
+    name: Windows (installateur et zip)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tests
+        run: npm test
+      - name: Tests de la vraie application
+        run: npm run test:e2e
+      - name: Fabriquer l'installateur et le zip
+        run: npx electron-builder --win --publish never
+      - name: Essayer l'installateur et le zip
+        run: ./.github/essais/windows.ps1 -Version (node -p "require('./package.json').version") -Dossier release -Captures captures
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            release/*.exe
+            release/*.zip
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: captures-windows
+          retention-days: 7
+          if-no-files-found: ignore
+          path: captures
+
+  publication:
+    name: Rassembler les fichiers
+    needs: [linux, windows]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '{linux,windows}'
+          merge-multiple: true
+          path: publication
+      - name: Vérifier les noms, écrire les empreintes et le commit
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          cd publication
+          # Les noms annoncés dans le README et reconnus par la mise à jour intégrée.
+          fichiers=(
+            "Text-to-One-Installation-$version.exe"
+            "Text-to-One-$version-Windows.zip"
+            "Text-to-One-$version.AppImage"
+            "text-to-one_${version}_amd64.deb"
+          )
+          sha256sum "${fichiers[@]}" | tee SHA256SUMS
+          test "$(ls | wc -l)" -eq 5
+          echo "$GITHUB_SHA" > COMMIT.txt
+          ls -l
+      - uses: actions/upload-artifact@v7
+        with:
+          name: publication
+          retention-days: 30
+          if-no-files-found: error
+          path: publication
