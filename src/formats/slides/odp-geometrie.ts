@@ -157,17 +157,22 @@ export function lireGéométrie(g: Element, w: number, h: number): { w: number; 
   };
   // Le tracé avec arcs d'OOXML, propre à LibreOffice, est plus juste que celui du format officiel.
   const brut = Array.from(g.attributes).find((a) => a.localName === 'enhanced-path' && /openoffice|libreoffice|documentfoundation/.test(a.namespaceURI ?? ''))?.value ?? attr(g, 'enhanced-path') ?? '';
-  const [sx, sy] = [w / vw, h / vh];
+  // Un tracé libre venu de PowerPoint garde ses propres mesures, une paire par morceau.
+  const mesures = nombres(attr(g, 'sub-view-size'));
+  let [sx, sy] = [w / (mesures[0] || vw), h / (mesures[1] || vh)];
   const X = (v: number): number => (v - gauche) * sx;
   const Y = (v: number): number => (v - haut) * sy;
   const parts: Trait[] = [];
   let c = new Crayon();
+  let morceau = 0;
   let [fond, trait, ton] = [true, true, 0];
   const finir = (): void => {
     const d = nettoyerTracé(c.d);
     if (d) parts.push({ d, ...(fond ? {} : { fond: false }), ...(trait ? {} : { trait: false }), ...(ton ? { ton } : {}) });
     c = new Crayon();
     [fond, trait, ton] = [true, true, 0];
+    const k = ++morceau * 2;
+    if (mesures[k] && mesures[k + 1]) [sx, sy] = [w / mesures[k], h / mesures[k + 1]];
   };
   const jetons = brut.slice(0, 1_000_000).match(/[A-Z]|\?[\w.-]+|\$\d+|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) ?? [];
   const PAS: Record<string, number> = { M: 2, L: 2, C: 6, Q: 4, T: 6, U: 6, A: 8, B: 8, W: 8, V: 8, X: 2, Y: 2, G: 4 };

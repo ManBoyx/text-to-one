@@ -325,7 +325,7 @@ function habillerVide(élément: HTMLElement, o: ShapeObject, c: Contexte, origi
   const corps = élément.querySelector('.txt-corps');
   if (corps) corps.replaceChildren(...rendreParagraphes({ ...o.text!, paragraphs: [{ ...o.text!.paragraphs[0], runs: [{ text: invite }] }] }, contexteDeTexte(c, origine)));
   const outils = OUTILS_D_EMPLACEMENT.filter(([, , , t]) => t.test(o.ph!.type));
-  if (!outils.length || o.w < 120 || o.h < 90) return;
+  if (!outils.length || o.w < 130 || o.h < 150) return;
   const barre = el('div', 'ph-outils');
   for (const [id, titre, image] of outils) {
     const b = el('button', 'ph-outil');

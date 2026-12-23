@@ -1,6 +1,6 @@
 import { Grid2x2, Maximize, NotebookText, Play, Square } from 'lucide';
 import { slidesCodec } from '../../formats/slides';
-import { Historique, cloner, enInstantané, forme, ligne, nouvelId, tableau, zoneDeTexte, type ShapeObject, type SlidesDoc } from '../../formats/slides/model';
+import { Historique, cloner, enInstantané, forme, ligne, nouvelId, tableau, tousLesTextes, zoneDeTexte, type ShapeObject, type Slide, type SlidesDoc } from '../../formats/slides/model';
 import { nouvelleDiapo, présentationParDéfaut } from '../../formats/slides/themes';
 import { kindDExport, type Bridge, type MenuAction, type OpenedFile } from '../../shared/bridge';
 import type { Modèle } from '../../modeles';
@@ -63,8 +63,11 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
       doc = nouveau;
       courante = 0;
       choisies = [0];
+      const àMesurer = doc.slides.filter((d) => [...tousLesTextes(d.objects)].some(({ corps }) => corps.scale === 1));
+      réajuster(àMesurer.splice(0, 12));
       historique.reset(doc);
       rafraîchir(true);
+      if (àMesurer.length) mesurerPeuÀPeu(doc, àMesurer);
     },
     notify,
     confirmerFormat,
@@ -228,15 +231,25 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
     contrôleur.markDirty();
   }
   /** Après un changement de thème ou de taille : les textes trop longs de toutes les diapositives sont remesurés. */
-  function réajuster(): void {
+  function réajuster(diapos = doc.slides): void {
     const mesure = el('div', 'sl-mesure');
     racine.append(mesure);
-    doc.slides.forEach((_, i) => {
-      const rendu = rendreDiapo(contexteDe(doc, i));
+    for (const d of diapos) {
+      const rendu = rendreDiapo(contexteDe(doc, doc.slides.indexOf(d)));
       mesure.replaceChildren(rendu);
-      scène.ajusterDans(rendu, doc.slides[i]);
-    });
+      scène.ajusterDans(rendu, d);
+    }
     mesure.remove();
+  }
+  /** Un fichier .odp ou .ppt ne dit pas de combien réduire ses textes : la suite est mesurée sans bloquer l'écran. */
+  function mesurerPeuÀPeu(de: SlidesDoc, diapos: Slide[]): void {
+    window.setTimeout(() => {
+      if (doc !== de) return;
+      réajuster(diapos.splice(0, 6).filter((d) => doc.slides.includes(d)));
+      if (diapos.length) return mesurerPeuÀPeu(de, diapos);
+      if (!historique.canUndo()) historique.reset(doc);
+      vignettes.actualiser();
+    }, 30);
   }
 
   // ----- Insertions

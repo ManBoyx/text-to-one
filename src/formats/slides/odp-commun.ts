@@ -85,3 +85,9 @@ export function versLaPage(p: Placement, x: number, y: number): [number, number]
   const a = (p.rot * Math.PI) / 180;
   return [p.cx + dx * Math.cos(a) - dy * Math.sin(a), p.cy + dx * Math.sin(a) + dy * Math.cos(a)];
 }
+
+/** L'angle d'un dégradé qui ne suit pas le retournement de sa forme. */
+export const retourner = (angle: number, flipH: boolean, flipV: boolean): number => {
+  const a = flipH ? 180 - angle : angle;
+  return (((flipV ? -a : a) % 360) + 360) % 360;
+};

@@ -289,7 +289,7 @@ export class Styles {
     const colonnes = Number(g['column-count']);
     return sansVide<TextLayout>({
       anchor: ancre === 'middle' ? 'middle' : ancre === 'bottom' ? 'bottom' : 'top', inset: [marge('left', 0), marge('top', 1), marge('right', 2), marge('bottom', 3)], fit: réduit ? 'shrink' : g['auto-grow-height'] === 'true' || (cadre && !g['auto-grow-height']) ? 'grow' : 'none',
-      wrap: g['wrap-option'] === 'no-wrap' || (cadre && g['auto-grow-width'] === 'true') ? false : undefined, vert: sens === 'tb-rl' ? 'vert' : sens === 'bt-lr' ? 'vert270' : undefined, columns: colonnes > 1 ? colonnes : undefined,
+      wrap: (cadre ? g['auto-grow-width'] === 'true' : g['wrap-option'] === 'no-wrap') ? false : undefined, vert: sens === 'tb-rl' ? 'vert' : sens === 'bt-lr' ? 'vert270' : undefined, columns: colonnes > 1 ? colonnes : undefined,
     });
   }
 

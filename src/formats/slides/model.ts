@@ -103,7 +103,7 @@ export interface TextLayout {
 
 export interface TextBody extends TextLayout {
   paragraphs: Paragraph[];
-  /** Réduction du texte calculée par l'ajustement automatique (1 = taille normale). */
+  /** Réduction du texte calculée par l'ajustement automatique ; 1 : à mesurer à l'ouverture. */
   scale?: number;
 }
 

@@ -11,7 +11,7 @@ import { attr, attrNombre, descendants, enfants, premier } from '../xml';
 import { CLÉS_DE_COULEUR, enHex, type Thème } from './couleurs';
 import { NIVEAU_DE_BASE, styleDeNiveau } from './heritage';
 import { MAX_OBJECTS, MAX_SLIDES, estVideTexte, nouvelId, sansVide, type Anim, type AnimEffect, type Borders, type Cell, type Direction, type Fill, type ImageObject, type LevelStyle, type MediaObject, type Paragraph, type Place, type Run, type RunStyle, type ShapeObject, type Slide, type SlideLayout, type SlideObject, type SlidesDoc, type Stroke, type TableObject, type TextBody, type TextLayout, type Transition } from './model';
-import { CÔTÉS_ODF, EFFETS_ODF, RÔLES, TRANSITIONS_ODF } from './odp-commun';
+import { CÔTÉS_ODF, EFFETS_ODF, RÔLES, TRANSITIONS_ODF, retourner } from './odp-commun';
 import { chemin, formeDeLibreOffice, lireGéométrie, nombres } from './odp-geometrie';
 import { RIEN, Styles, hexOdf, lireThèmeOdf, type Aspect } from './odp-styles';
 import { noter, phrasesDePerte, type Pertes } from './pertes';
@@ -85,7 +85,7 @@ function écart<T extends object, K extends keyof T>(voulu: T, hérité: Partial
 interface Maître {
   nom: string;
   affiché: string;
-  fond: Fill;
+  fond: NonNullable<Fill>;
   décor: SlideObject[];
   places: Place[];
   pieds: Place[];
@@ -116,9 +116,10 @@ class LecteurOdp {
   /** Le texte d'un paragraphe, sans mise en forme. */
   brut(p: Element): string { return this.morceaux(p, RIEN).runs.map((r) => r.texte).join(''); }
 
-  private morceaux(p: Element, aspect: Aspect): { runs: { texte: string; aspect: Aspect; link?: string; field?: Run['field'] }[] } {
+  private morceaux(p: Element, aspect: Aspect): { runs: { texte: string; aspect: Aspect; link?: string; field?: Run['field'] }[]; fin: Aspect } {
     const runs: { texte: string; aspect: Aspect; link?: string; field?: Run['field'] }[] = [];
     let blanc = true;
+    let dernier = aspect;
     const ajouter = (texte: string, a: Aspect, link?: string, field?: Run['field']): void => { if (texte || field) runs.push({ texte, aspect: a, link, field }); };
     const suivre = (n: Node, a: Aspect, link: string | undefined, profondeur: number): void => {
       if (profondeur > 40) return;
@@ -141,7 +142,7 @@ class LecteurOdp {
           case 'page-number': fin('', 'slidenum'); break;
           case 'date': attr(e, 'fixed') === 'true' ? fin(e.textContent ?? '') : fin('', 'date'); break;
           case 'date-time': fin('', 'date'); break;
-          case 'span': suivre(e, this.styles.aspect('text', attr(e, 'style-name'), a), link, profondeur + 1); break;
+          case 'span': dernier = this.styles.aspect('text', attr(e, 'style-name'), a); suivre(e, dernier, link, profondeur + 1); break;
           case 'a': suivre(e, a, this.lien(attr(e, 'href')) ?? link, profondeur + 1); break;
           case 'annotation': noter(this.pertes, 'commentaire'); break;
           case 'annotation-end': case 'note': case 'soft-page-break': case 'bookmark': case 'ruby-text': case 'footer': case 'header': case 'list': break;
@@ -150,7 +151,7 @@ class LecteurOdp {
       }
     };
     suivre(p, aspect, undefined, 0);
-    return { runs };
+    return { runs, fin: dernier };
   }
 
   /**
@@ -194,7 +195,7 @@ class LecteurOdp {
         compteurs[niveau] = vrai;
         compteurs.length = niveau + 1;
       } else compteurs.length = Math.min(compteurs.length, niveau);
-      const { runs } = this.morceaux(p, a);
+      const { runs, fin: vide } = this.morceaux(p, a);
       const para = sansVide<Paragraph>({ ...écart(voulu, hérité, CLÉS_DE_PARAGRAPHE), level: niveau || undefined, runs: [] });
       for (const r of runs) {
         const base: Partial<LevelStyle> = r.link ? { ...hérité, color: 'hlink', underline: true } : hérité;
@@ -208,7 +209,7 @@ class LecteurOdp {
         else para.runs.push(run);
       }
       if (!para.runs.length) {
-        const fin = écart(this.styles.lettres(a.t, sombre, plus.titre), hérité, CLÉS_DE_LETTRES) as RunStyle;
+        const fin = écart(this.styles.lettres(vide.t, sombre, plus.titre), hérité, CLÉS_DE_LETTRES) as RunStyle;
         if (Object.keys(fin).length) para.end = fin;
       }
       corps.paragraphs.push(para);
@@ -232,6 +233,7 @@ class LecteurOdp {
     };
     suivre(e, undefined, -1, 0);
     if (!corps.paragraphs.length) corps.paragraphs.push({ runs: [] });
+    if (propres.fit === 'shrink' && !estVideTexte(corps)) corps.scale = 1;
     // Un cadre centré dont le texte est aligné à gauche : LibreOffice centre le bloc entier.
     const bloc = premierAspect.g['textarea-horizontal-align'];
     if ((bloc === 'center' || bloc === 'right') && corps.paragraphs.length === 1 && !corps.paragraphs[0].align && (corps.levels?.[0].align ?? 'left') === 'left' && (corps.wrap === false || !plus.cadre)) corps.paragraphs[0].align = bloc;
@@ -252,7 +254,9 @@ class LecteurOdp {
   aspectDe(e: Element): Aspect {
     const p = attr(e, 'style-name');
     const présentation = Array.from(e.attributes).find((x) => x.localName === 'style-name' && x.prefix === 'presentation')?.value;
-    return présentation ? this.styles.aspect('presentation', présentation) : this.styles.aspect(this.styles.a('graphic', p) ? 'graphic' : 'presentation', p);
+    const a = présentation ? this.styles.aspect('presentation', présentation) : this.styles.aspect(this.styles.a('graphic', p) ? 'graphic' : 'presentation', p);
+    const texte = attr(e, 'text-style-name');
+    return texte ? { ...this.styles.aspect('paragraph', texte, a), g: a.g } : a;
   }
 
   /** Les objets d'une page ou d'un groupe. `décor` : ceux d'une page maîtresse, sans ses emplacements d'exemple. */
@@ -394,6 +398,8 @@ class LecteurOdp {
     const nommée = connue && formeConnue(connue.shape) ? connue : undefined;
     const path = nommée || !g ? undefined : lireGéométrie(g, Math.max(b.w, 0.5), Math.max(b.h, 0.5));
     for (const [clé, sens] of [['mirror-horizontal', 'flipH'], ['mirror-vertical', 'flipV']] as const) if (attr(g, clé) === 'true') b[sens] = !b[sens] || undefined;
+    // LibreOffice retourne le tracé, pas le dégradé qui le remplit.
+    if (fill && typeof fill === 'object' && fill.type === 'gradient' && (b.flipH || b.flipV)) fill.angle = retourner(fill.angle, !!b.flipH, !!b.flipV);
     const géo = { shape: nommée?.shape ?? 'rect', adj: nommée?.adj, path };
     const text = this.texteDeForme(e, a, id.id, fill, false);
     // Une image découpée par une forme redevient une image, que l'on peut rogner et régler.
@@ -405,7 +411,7 @@ class LecteurOdp {
   private cadre(e: Element, places: (e: Element, rôle: string) => Place | undefined): SlideObject | null {
     const a = this.aspectDe(e);
     const rôle = attr(e, 'class') ?? '';
-    if (/^(page|handout|notes|header|date-time|footer|page-number)$/.test(rôle)) return null;
+    if (/^(page|handout|notes|header)$/.test(rôle)) return null;
     const place = RÔLES[rôle] ? places(e, rôle) : undefined;
     const id = this.identité(e, a);
     const b = boîteDe(e, place?.h);
@@ -631,15 +637,21 @@ export function importerOdp(octets: Uint8Array): { doc: SlidesDoc; warnings: str
   const format = premier(duMasque.dessin('page-layout', attr(principal, 'page-layout-name')), 'page-layout-properties');
   doc.width = r1(enPixels(attr(format, 'page-width')) ?? 960);
   doc.height = r1(enPixels(attr(format, 'page-height')) ?? 540);
-  const nomPrincipal = attr(principal, 'name') ?? '';
-  const pageMaître = (m: Element | undefined): Fill => {
+  // La page qui porte un titre et un texte décrit mieux le document qu'une page d'ouverture.
+  const usages = new Map<string, number>();
+  for (const p of pages) usages.set(attr(p, 'master-page-name') ?? '', (usages.get(attr(p, 'master-page-name') ?? '') ?? 0) + 1);
+  const complète = (m: Element): number => (['title', 'outline'].every((r) => enfants(m, 'frame').some((f) => attr(f, 'class') === r)) ? 1 : 0);
+  const modèle = [...elMaîtres].sort((a, b) => complète(b) - complète(a) || (usages.get(attr(b, 'name') ?? '') ?? 0) - (usages.get(attr(a, 'name') ?? '') ?? 0))[0] ?? principal;
+  const nomPrincipal = attr(modèle, 'name') ?? '';
+  const pageMaître = (m: Element | undefined): NonNullable<Fill> => {
     const d = duMasque.aspect('drawing-page', attr(m, 'style-name')).d;
     const g = duMasque.aspect('presentation', `${attr(m, 'name')}-background`).g;
-    return duMasque.fond(d.fill && d.fill !== 'none' ? d : g);
+    // Sans fond, une page de LibreOffice est blanche.
+    return duMasque.fond(d.fill && d.fill !== 'none' ? d : g) ?? '#ffffff';
   };
   const policeDe = (suffixe: string): string | undefined => { const t = duMasque.aspect('presentation', `${nomPrincipal}-${suffixe}`).t; const l = duMasque.lettres(t, false); return l.font?.startsWith('+') ? undefined : nettoyerPolice(l.font); };
-  const lu = lireThèmeOdf(principal);
-  const fondPrincipal = pageMaître(principal);
+  const lu = lireThèmeOdf(modèle);
+  const fondPrincipal = pageMaître(modèle);
   const polices = { titleFont: policeDe('title') ?? doc.theme.titleFont, bodyFont: policeDe('outline1') ?? doc.theme.bodyFont };
   let thème: Thème;
   if (lu) thème = { id: 'fichier', name: lu.nom, colors: { ...doc.theme.colors, ...lu.couleurs }, ...polices };
@@ -651,7 +663,7 @@ export function importerOdp(octets: Uint8Array): { doc: SlidesDoc; warnings: str
     thème = thèmeDéduit([odf.contenu, ...(odf.styles && !plat ? [odf.styles] : [])], doc.theme, texte, uni ?? (luminance(texte) > 0.5 ? '#000000' : '#ffffff'), polices.titleFont, polices.bodyFont);
   }
   doc.theme = thème;
-  doc.background = fondPrincipal ?? 'bg1';
+  doc.background = fondPrincipal;
   duMasque.prendre(thème, !!lu);
   desPages.prendre(thème, !!lu);
   const estSombre = (f: Fill, sinon: boolean): boolean => {
@@ -723,7 +735,7 @@ export function importerOdp(octets: Uint8Array): { doc: SlidesDoc; warnings: str
     let name = native && m.affiché ? m.affiché : plusieurs && m.affiché ? `${m.affiché} – ${simple}` : simple;
     for (let i = 2; dispositions.some((d) => d.name === name); i++) name = `${name.replace(/ \d+$/, '')} ${i}`;
     const copie = places.map((p) => ({ ...structuredClone(p), ph: kind === 'title' && p.ph.type === 'title' ? { type: 'ctrTitle' } : { ...p.ph } }));
-    const l = sansVide<SlideLayout>({ id: `d${dispositions.length + 1}`, name, kind, background: JSON.stringify(m.fond) === JSON.stringify(doc.background) ? undefined : (m.fond ?? undefined), objects: structuredClone(m.décor).map((o) => ({ ...o, id: nouvelId() })), places: [...copie, ...structuredClone(m.pieds)] });
+    const l = sansVide<SlideLayout>({ id: `d${dispositions.length + 1}`, name, kind, background: JSON.stringify(m.fond) === JSON.stringify(doc.background) ? undefined : m.fond, objects: structuredClone(m.décor).map((o) => ({ ...o, id: nouvelId() })), places: [...copie, ...structuredClone(m.pieds)] });
     dispositions.push({ ...l, maître: m.nom, signature });
     return dispositions[dispositions.length - 1];
   };
@@ -767,6 +779,7 @@ export function importerOdp(octets: Uint8Array): { doc: SlidesDoc; warnings: str
       // Chaque contenu prend l'emplacement libre de son genre le plus proche.
       const objects = lecteur.objets(page, (e, rôle) => {
         const type = RÔLES[rôle];
+        if (estPied(type)) return layout?.places.find((p) => p.ph.type === type);
         const b = boîteDe(e);
         const même = (p: Place): boolean => (type === 'title' ? /title$/i.test(p.ph.type) && p.ph.type !== 'subTitle' : type === 'subTitle' ? p.ph.type === 'subTitle' : !/title$/i.test(p.ph.type));
         const choix = libres.filter(même).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y))[0];
@@ -775,6 +788,7 @@ export function importerOdp(octets: Uint8Array): { doc: SlidesDoc; warnings: str
       const visible = d['background-objects-visible'] !== 'false';
       if (visible) for (const p of m?.pieds ?? []) {
         const [nom, clé] = { dt: ['use-date-time-name', 'display-date-time'], ftr: ['use-footer-name', 'display-footer'], sldNum: ['', 'display-page-number'] }[p.ph.type] as [string, string];
+        if (objects.some((o) => o.ph?.type === p.ph.type)) continue;
         const montré = d[clé];
         const déclaré = p.ph.type === 'dt' ? dates.get(attr(page, nom) ?? '') : p.ph.type === 'ftr' ? pieds.get(attr(page, nom) ?? '') : undefined;
         const dur = m!.textes.get(p.ph.type);

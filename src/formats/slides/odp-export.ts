@@ -8,7 +8,7 @@ import { lireCouleur, résoudre, enHex, type Couleur } from './couleurs';
 import { aspectDeCellule, dateDuJour, espaceEnPoints, fondSombre, miseEnPage, origineDe, pucesDe, styleDuParagraphe, traitCommun, type Origine } from './heritage';
 import { IMAGE_UNIE, Médiathèque } from './images-export';
 import { estVideTexte, texteDe, titreDe, tousLesObjets, type Anim, type Fill, type LevelStyle, type LineEnd, type Paragraph, type Place, type RunStyle, type ShapeObject, type Slide, type SlideLayout, type SlideObject, type SlidesDoc, type Stroke, type TableObject, type TextBody, type TextLayout, type Transition } from './model';
-import { COULEURS_ODF, CÔTÉS_ODF, EFFETS_ODF, POINTES, TAILLES_DE_POINTE, TIRETÉS, TRANSITIONS_ODF, densité, placement, rôleDe, versLaPage, type Placement } from './odp-commun';
+import { COULEURS_ODF, CÔTÉS_ODF, EFFETS_ODF, POINTES, TAILLES_DE_POINTE, TIRETÉS, TRANSITIONS_ODF, densité, placement, rôleDe, retourner, versLaPage, type Placement } from './odp-commun';
 import { dispositionDe, estPied, fabriquerDispositions, familleDePlace } from './themes';
 
 /** Écriture des présentations OpenDocument (.odp), pour LibreOffice, Google Slides et PowerPoint. */
@@ -269,7 +269,9 @@ class RédacteurOdp {
       case 'image': {
         const image = this.image(o.src);
         if (!image) return '';
-        if ((o.shape && o.shape !== 'rect') || o.rot === undefined && p.flipV) {
+        // LibreOffice ne sait retourner une image que de gauche à droite : de haut en bas, c'est la même chose avec un demi-tour.
+        if (p.flipV) Object.assign(p, { flipV: false, flipH: !p.flipH, rot: (p.rot + 180) % 360 });
+        if (o.shape && o.shape !== 'rect') {
           const style = this.aspect(f, { ...o, fill: { type: 'picture', src: o.src } }, {});
           return `<draw:custom-shape${commun(` draw:style-name="${style}"`)} ${this.boîte(p)}>${suite}<text:p/>${this.géométrie({ shape: o.shape ?? 'rect', adj: o.adj, w: o.w, h: o.h }, p)}</draw:custom-shape>`;
         }
@@ -278,7 +280,7 @@ class RédacteurOdp {
         const [dx, dy] = octets ? densité(octets) : [96, 96];
         const rogner = o.crop && taille ? `rect(${[o.crop[1] * taille.height / dy, o.crop[2] * taille.width / dx, o.crop[3] * taille.height / dy, o.crop[0] * taille.width / dx].map((v) => enCm(v * 96)).join(', ')})` : undefined;
         const tr = this.trait(o.stroke, o.opacity ?? 1);
-        const style = f.styles.nom('graphic', 'gr', `<style:graphic-properties${attributs({ ...tr.a, 'draw:fill': 'none', ...this.effets(o), 'fo:clip': rogner, 'draw:image-opacity': o.opacity !== undefined && o.opacity < 1 ? `${Math.round(o.opacity * 100)}%` : undefined, 'draw:luminance': o.brightness ? `${o.brightness}%` : undefined, 'draw:contrast': o.contrast ? `${o.contrast}%` : undefined, 'draw:color-mode': o.gray ? 'greyscale' : undefined, 'style:mirror': p.flipH ? (p.flipV ? 'horizontal vertical' : 'horizontal') : p.flipV ? 'vertical' : undefined })}>${tr.dedans}</style:graphic-properties>`, { 'style:parent-style-name': 'standard' });
+        const style = f.styles.nom('graphic', 'gr', `<style:graphic-properties${attributs({ ...tr.a, 'draw:fill': 'none', ...this.effets(o), 'fo:clip': rogner, 'draw:image-opacity': o.opacity !== undefined && o.opacity < 1 ? `${Math.round(o.opacity * 100)}%` : undefined, 'draw:luminance': o.brightness ? `${o.brightness}%` : undefined, 'draw:contrast': o.contrast ? `${o.contrast}%` : undefined, 'draw:color-mode': o.gray ? 'greyscale' : undefined, 'style:mirror': p.flipH ? 'horizontal' : undefined })}>${tr.dedans}</style:graphic-properties>`, { 'style:parent-style-name': 'standard' });
         return `<draw:frame${commun(` draw:style-name="${style}"`)} ${this.boîte(p)}><draw:image xlink:href="${image}" ${EN_LIGNE}/>${suite}</draw:frame>`;
       }
       case 'media': {
@@ -345,7 +347,8 @@ class RédacteurOdp {
       const réservé = rôle ? ` presentation:class="${rôle}"${vide ? ' presentation:placeholder="true"' : ''} presentation:user-transformed="true"` : '';
       return `<draw:frame${commun(` ${parent ? 'presentation' : 'draw'}:style-name="${style}"`)} ${this.boîte(p)}${réservé}><draw:text-box>${vide && rôle ? '' : texte}</draw:text-box>${suite}</draw:frame>`;
     }
-    const style = this.aspect(f, { ...o, fill, stroke }, this.miseEnPage(mise, o.h), mise);
+    const redressé = fill && typeof fill === 'object' && fill.type === 'gradient' && (p.flipH || p.flipV) ? { ...fill, angle: retourner(fill.angle, p.flipH, p.flipV) } : fill;
+    const style = this.aspect(f, { ...o, fill: redressé, stroke }, this.miseEnPage(mise, o.h), mise);
     return `<draw:custom-shape${commun(` draw:style-name="${style}"`)} ${this.boîte(p)}>${suite}${texte || '<text:p/>'}${this.géométrie(o, p)}</draw:custom-shape>`;
   }
 
