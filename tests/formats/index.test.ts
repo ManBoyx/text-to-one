@@ -20,18 +20,19 @@ describe('façade des formats', () => {
     const octets = await encodeDocument('tto', sampleDoc, 'Doc');
     for (const nom of ['Rapport été 2025.tto', 'MAJUSCULES.TTO']) {
       const relu = await decodeDocument(nom, octets);
-      expect(relu).toEqual({ doc: sampleDoc, warnings: [], source: 'tto' });
+      expect(relu).toEqual({ doc: sampleDoc, warnings: [], native: true });
     }
   });
 
   it('relit un .docx', async () => {
     const relu = await decodeDocument('lettre.docx', await encodeDocument('docx', sampleDoc, 'Doc'));
-    expect(relu.source).toBe('docx');
+    expect(relu.native).toBe(false);
     expect(relu.doc.type).toBe('doc');
   });
 
-  it('explique pourquoi un ancien .doc ou un autre type ne s\'ouvre pas', async () => {
-    await expect(decodeDocument('vieux.doc', new Uint8Array([1]))).rejects.toThrow(/anciens fichiers \.doc/);
+  it('explique pourquoi un fichier abîmé ou un autre type ne s\'ouvre pas', async () => {
+    await expect(decodeDocument('vieux.doc', new Uint8Array([1]))).rejects.toThrow(/vieux\.doc/);
+    await expect(decodeDocument('vieux.doc', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 1, 2]))).rejects.toThrow(/document Word valide/);
     await expect(decodeDocument('photo.png', new Uint8Array([1]))).rejects.toThrow(/photo\.png/);
     await expect(decodeDocument('sans-extension', new Uint8Array([1]))).rejects.toBeInstanceOf(FormatError);
   });

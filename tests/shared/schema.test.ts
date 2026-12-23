@@ -36,11 +36,11 @@ describe('schéma du document', () => {
   });
 
   it("garde l'alignement et l'interligne d'un paragraphe", () => {
-    const json = generateJSON('<p style="text-align: center; line-height: 1.5">a</p>', extensions);
+    const json = generateJSON('<p style="text-align: center; line-height: 1.8">a</p>', extensions);
     expect(json.content?.[0]?.attrs).toMatchObject({ textAlign: 'center', lineHeight: '1.5' });
     const html = generateHTML(json, extensions);
     expect(html).toContain('text-align: center');
-    expect(html).toContain('line-height: 1.5');
+    expect(html).toContain('line-height: 1.8'); // 1,5 ligne : un interligne simple vaut 1,2 en CSS, comme dans Google Docs
   });
 
   it('garde texte, mise en forme et saut de page après un aller-retour HTML', () => {

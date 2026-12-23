@@ -45,7 +45,7 @@ test.describe('éditeur', () => {
     await choisirDansListe(page, '.tb-lineheight', '1.5');
     await expect(zone.locator('span[style*="Georgia"]')).toHaveCount(1);
     await expect(zone.locator('span[style*="18pt"]')).toHaveCount(1);
-    await expect(zone.locator('p')).toHaveAttribute('style', /line-height: 1.5/);
+    await expect(zone.locator('p')).toHaveAttribute('style', /line-height: 1.8/); // 1,5 ligne, comme Word et Google Docs l’écrivent
     await expect(page.locator('.tb-size')).toHaveAttribute('data-valeur', '18pt');
   });
 

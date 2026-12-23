@@ -35,3 +35,22 @@ export function construireSommaire(doc: JSONContent): JSONContent | null {
   }
   return racine;
 }
+
+export interface EntréeDeSommaire { titre: string; niveau: number; page?: number }
+
+/** Les lignes d'un sommaire : celles que l'éditeur a déjà calculées (avec leurs pages), ou les titres du document. */
+export function entréesDuSommaire(doc: JSONContent, sommaire: JSONContent): EntréeDeSommaire[] {
+  const connues = sommaire.attrs?.entrees;
+  if (Array.isArray(connues)) return connues as EntréeDeSommaire[];
+  const niveaux = Number(sommaire.attrs?.niveaux) || 3;
+  const texteDe = (n: JSONContent): string => n.text ?? (n.content ?? []).map(texteDe).join('');
+  const sortie: EntréeDeSommaire[] = [];
+  const parcourir = (n: JSONContent) => {
+    if (n.type === 'heading' && Number(n.attrs?.level) <= niveaux) {
+      const titre = texteDe(n).trim();
+      if (titre) sortie.push({ titre, niveau: Number(n.attrs?.level) });
+    } else n.content?.forEach(parcourir);
+  };
+  parcourir(doc);
+  return sortie;
+}

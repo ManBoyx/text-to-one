@@ -57,6 +57,9 @@
   margin: 0 0 0.6em;
   padding-left: 1.6em;
 }
+.document ol ol:not([type]) { list-style-type: lower-alpha; }
+.document ol ol ol:not([type]) { list-style-type: lower-roman; }
+.document ol ol ol ol:not([type]) { list-style-type: decimal; }
 .document blockquote {
   margin: 0 0 0.6em;
   padding-left: 1em;

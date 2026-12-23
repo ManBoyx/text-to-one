@@ -105,7 +105,7 @@ describe('import Word', () => {
     expect(centré.content).toEqual([{ type: 'text', text: 'Centré ici' }]);
     expect(droite.attrs).toEqual({ textAlign: 'right' });
     expect(justifié.attrs).toEqual({ textAlign: 'justify' });
-    expect(exact.attrs).toBeUndefined();
+    expect(exact.attrs).toEqual({ lineHeight: '1.52' }); // 20 points pour un texte de 11 points
   });
 
   it('lit les liens externes et refuse les adresses dangereuses', () => {
@@ -206,17 +206,17 @@ describe('import Word', () => {
     expect(warnings).toEqual(["1 image n'a pas pu être reprise (format non pris en charge)."]);
   });
 
-  it('garde le texte inséré et ignore le texte supprimé du suivi des modifications', () => {
-    const { doc } = importDocx(docx(p(r('reste ') + `<w:ins w:id="1">${r('ajouté')}</w:ins><w:del w:id="2"><w:r><w:delText>retiré</w:delText></w:r></w:del>`)));
-    expect(JSON.stringify(doc)).toContain('reste ajouté');
-    expect(JSON.stringify(doc)).not.toContain('retiré');
+  it('reprend le suivi des modifications : ajouts et suppressions, avec leur auteur', () => {
+    const { doc } = importDocx(docx(p(r('reste ') + `<w:ins w:id="1" w:author="Malo" w:date="2026-01-02T03:04:05Z">${r('ajouté')}</w:ins><w:del w:id="2" w:author="Malo"><w:r><w:delText>retiré</w:delText></w:r></w:del>`)));
+    expect(marquesDe(doc, 'ajouté')).toEqual([{ type: 'insertion', attrs: { auteur: 'Malo', date: '2026-01-02T03:04:05Z' } }]);
+    expect(marquesDe(doc, 'retiré')).toEqual([{ type: 'suppression', attrs: { auteur: 'Malo', date: '' } }]);
   });
 
-  it('signale ce qui ne sera pas repris', () => {
-    const entête = `${ENTÊTE}<w:hdr ${ESPACES}>${p(r('Mon entête'))}</w:hdr>`;
+  it('reprend les notes de bas de page', () => {
     const notes = `${ENTÊTE}<w:footnotes ${ESPACES}><w:footnote w:id="2">${p(r('Ma note'))}</w:footnote></w:footnotes>`;
-    const { warnings } = importDocx(docx(p(r('x')), { 'word/header1.xml': entête, 'word/footnotes.xml': notes }));
-    expect(warnings).toEqual(['Les en-têtes et pieds de page du document ne sont pas repris.', 'Les notes de bas de page ne sont pas reprises.']);
+    const { doc, warnings } = importDocx(docx(p(r('x') + '<w:r><w:footnoteReference w:id="2"/></w:r>'), { 'word/footnotes.xml': notes }));
+    expect(tous(doc).filter((n) => n.type === 'note')).toEqual([{ type: 'note', attrs: { texte: 'Ma note' } }]);
+    expect(warnings).toEqual([]);
   });
 
   it("refuse ce qui n'est pas un document Word, sans planter", () => {
@@ -239,12 +239,14 @@ describe('import Word', () => {
     expect(marquesDe(doc, 'lien')).toEqual(expect.arrayContaining([{ type: 'link', attrs: { href: 'https://exemple.fr' } }]));
     expect(tout.filter((n) => n.type === 'bulletList')).toHaveLength(2);
     expect(tout.filter((n) => n.type === 'orderedList')).toHaveLength(1);
+    expect(tout.filter((n) => n.type === 'taskItem').map((n) => n.attrs?.checked)).toEqual([true, false]);
+    expect(tout.filter((n) => ['blockquote', 'codeBlock'].includes(n.type ?? ''))).toHaveLength(2);
     const table = tout.find((n) => n.type === 'table');
     expect(table?.content).toHaveLength(3);
     expect(table?.content?.[0]?.content?.[0]?.attrs?.colspan).toBe(2);
     expect(table?.content?.[1]?.content?.[0]?.attrs?.rowspan).toBe(2);
     expect(tout.some((n) => n.type === 'pageBreak')).toBe(true);
-    for (const texte of ['Une citation', '☑ fait', 'ligne 1']) expect(JSON.stringify(doc)).toContain(texte);
+    for (const texte of ['Une citation', 'fait', 'ligne 1\\nligne 2']) expect(JSON.stringify(doc)).toContain(texte);
     expect(tout.find((n) => n.type === 'image')?.attrs).toMatchObject({ src: PNG_1PX, width: 40, height: 40 });
   });
 });

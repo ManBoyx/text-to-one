@@ -32,7 +32,7 @@ describe('export en Markdown', () => {
 
   it('écrit titres et mise en forme', () => {
     expect(md.startsWith('# Titre principal\n\n')).toBe(true);
-    expect(md).toContain('Texte **gras**, *italique*, souligné, ~~barré~~ et rouge surligné avec un [lien](https://exemple.fr).');
+    expect(md).toContain('Texte **gras**, *italique*, <u>souligné</u>, ~~barré~~ et rouge <mark>surligné</mark> avec un [lien](https://exemple.fr).');
   });
 
   it('écrit les listes, les tâches, la citation, le code et la ligne de séparation', () => {

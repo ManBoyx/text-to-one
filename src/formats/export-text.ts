@@ -1,8 +1,9 @@
 import type { JSONContent } from '@tiptap/core';
-import { generateHTML } from '@tiptap/html';
 import { genreDeAdresse } from '../shared/media';
-import { formuleEnMathML } from '../shared/math';
-import { buildExtensions } from '../shared/schema';
+import { nettoyerPage } from '../shared/mise-en-page';
+import { cssDesStyles, nettoyerStyles } from '../shared/styles-texte';
+import { entréesDuSommaire } from '../shared/toc';
+import { enPageWeb, pourLecture } from './page-web';
 
 type Noeud = JSONContent;
 
@@ -10,6 +11,11 @@ type Noeud = JSONContent;
 const repèreMédia = (n: Noeud): string => `[${genreDeAdresse(String(n.attrs?.src ?? '')) === 'video' ? 'vidéo' : 'audio'} : ${String(n.attrs?.title ?? '') || 'sans titre'}]`;
 
 const enfants = (n: Noeud): Noeud[] => n.content ?? [];
+
+/** Les notes rencontrées, dans l'ordre : elles sont écrites à la fin. */
+let notes: string[] = [];
+/** Le document en cours d'écriture : le sommaire a besoin de tous ses titres. */
+let entier: Noeud = { type: 'doc' };
 
 // ---------- Texte brut ----------
 
@@ -20,6 +26,7 @@ function texteEnLigne(n: Noeud): string {
       if (c.type === 'hardBreak') return '\n';
       if (c.type === 'image') return '';
       if (c.type === 'mathInline') return String(c.attrs?.latex ?? '');
+      if (c.type === 'note') return `[${notes.push(String(c.attrs?.texte ?? ''))}]`;
       return texteEnLigne(c);
     })
     .join('');
@@ -47,6 +54,11 @@ function blocTexte(n: Noeud, retrait: string): string[] {
       return texteEnLigne(n).split('\n').map((ligne) => retrait + ligne);
     case 'blockquote':
       return enfants(n).flatMap((c) => blocTexte(c, retrait));
+    case 'zoneTexte':
+    case 'colonnes':
+      return enfants(n).flatMap((c, i) => [...(i ? [''] : []), ...blocTexte(c, retrait)]);
+    case 'sommaire':
+      return [...(n.attrs?.titre ? [String(n.attrs.titre)] : []), ...entréesDuSommaire(entier, n).map((e) => `${'  '.repeat(e.niveau - 1)}${e.titre}`)];
     case 'bulletList':
     case 'orderedList':
     case 'taskList':
@@ -69,7 +81,10 @@ function blocTexte(n: Noeud, retrait: string): string[] {
 }
 
 export function toPlainText(doc: Noeud): string {
-  const blocs = enfants(doc).map((b) => blocTexte(b, '').join('\n'));
+  notes = [];
+  entier = pourLecture(doc);
+  const blocs = enfants(entier).map((b) => blocTexte(b, '').join('\n'));
+  if (notes.length) blocs.push(notes.map((t, i) => `[${i + 1}] ${t}`).join('\n'));
   return blocs.length ? `${blocs.join('\n\n')}\n` : '';
 }
 
@@ -91,6 +106,7 @@ function mdTexte(n: Noeud): string {
     if (marques.has('bold')) sortie = envelopper(sortie, '**');
     if (marques.has('italic')) sortie = envelopper(sortie, '*');
     if (marques.has('strike')) sortie = envelopper(sortie, '~~');
+    for (const [marque, balise] of [['underline', 'u'], ['superscript', 'sup'], ['subscript', 'sub'], ['highlight', 'mark']]) if (marques.has(marque)) sortie = `<${balise}>${sortie}</${balise}>`;
   }
   const lien = (n.marks ?? []).find((m) => m.type === 'link');
   if (lien?.attrs?.href) sortie = `[${sortie}](${lien.attrs.href})`;
@@ -104,6 +120,7 @@ function mdEnLigne(n: Noeud): string {
       if (c.type === 'hardBreak') return '  \n';
       if (c.type === 'image') return `![${échapperMd(String(c.attrs?.alt ?? ''))}]()`;
       if (c.type === 'mathInline') return `$${String(c.attrs?.latex ?? '')}$`;
+      if (c.type === 'note') return `[^${notes.push(String(c.attrs?.texte ?? ''))}]`;
       return mdEnLigne(c);
     })
     .join('');
@@ -135,6 +152,9 @@ function mdTableau(table: Noeud): string[] {
   return [écrire(lignes[0]), `| ${Array(largeur).fill('---').join(' | ')} |`, ...lignes.slice(1).map(écrire)];
 }
 
+/** L'ancre que GitHub et les autres donnent à un titre. */
+const ancre = (t: string): string => t.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-');
+
 function mdBloc(n: Noeud): string[] {
   switch (n.type) {
     case 'heading':
@@ -143,6 +163,11 @@ function mdBloc(n: Noeud): string[] {
       return [mdEnLigne(n)];
     case 'blockquote':
       return mdBlocs(enfants(n)).map((l) => (l ? `> ${l}` : '>'));
+    case 'zoneTexte':
+    case 'colonnes':
+      return mdBlocs(enfants(n));
+    case 'sommaire':
+      return [...(n.attrs?.titre ? [`**${échapperMd(String(n.attrs.titre))}**`, ''] : []), ...entréesDuSommaire(entier, n).map((e) => `${'  '.repeat(e.niveau - 1)}- [${échapperMd(e.titre)}](#${ancre(e.titre)})`)];
     case 'codeBlock':
       return ['```' + String(n.attrs?.language ?? ''), ...enfants(n).map((c) => c.text ?? '').join('').split('\n'), '```'];
     case 'bulletList':
@@ -169,39 +194,31 @@ function mdBlocs(noeuds: Noeud[]): string[] {
 }
 
 export function toMarkdown(doc: Noeud): string {
-  const lignes = mdBlocs(enfants(doc));
+  notes = [];
+  entier = pourLecture(doc);
+  const lignes = mdBlocs(enfants(entier));
+  notes.forEach((t, i) => lignes.push('', `[^${i + 1}]: ${échapperMd(t).replace(/\n/g, '\n    ')}`));
   return lignes.length ? `${lignes.join('\n')}\n` : '';
 }
 
 // ---------- Page HTML ----------
 
-const STYLE_PAGE = `body{font-family:Arial,Helvetica,sans-serif;font-size:12pt;line-height:1.4;max-width:800px;margin:2rem auto;padding:0 1rem;color:#1f2328}
-table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px;vertical-align:top}th{background:#f2f2f2}
-blockquote{border-left:3px solid #aaa;margin-left:0;padding-left:1rem;color:#555}pre{background:#f3f3f3;padding:.6rem;overflow:auto}
+const STYLE_PAGE = `body{max-width:LARGEURmm;margin:2rem auto;padding:0 1rem;overflow-wrap:break-word}
+table{border-collapse:collapse;margin:.4rem 0}td,th{border:1px solid #999;padding:4px 8px;vertical-align:top;font-weight:inherit;text-align:inherit}th{background:#f2f2f2}td p,th p,li p{margin:0}
+table[data-bordures=aucune] :is(td,th){border:0}table[data-bordures=lignes] :is(td,th){border-width:1px 0}table[data-bordures=exterieures]{border:1px solid #999}table[data-bordures=exterieures] :is(td,th){border:0}
+blockquote{border-left:3px solid #aaa;margin-left:0;padding-left:1rem}pre{background:#f3f3f3;padding:.6rem;overflow:auto}
 img{max-width:100%}hr{border:0;border-top:1px solid #999}mark{color:inherit}
 ul[data-type=taskList]{list-style:none;padding-left:0}li[data-type=taskItem]{display:flex;gap:.5rem}li[data-type=taskItem]>div{flex:1}input[type=checkbox]{pointer-events:none}
-.page-break{break-after:page}`;
+.zone-texte{padding:.4rem .7rem;box-sizing:border-box}[data-habillage=gauche]{float:left;margin:0 1rem .5rem 0}[data-habillage=droite]{float:right;margin:0 0 .5rem 1rem}[data-habillage=centre]{display:block;margin:.5rem auto}
+nav ul{list-style:none;padding:0}nav a,.notes a,sup a{color:inherit;text-decoration:none}.titre-du-sommaire{font-weight:bold;font-size:1.2em}.notes{font-size:.85em;clear:both}
+.page-break{break-after:page}@media print{body{max-width:none;margin:0;padding:0}}`;
 
 const échapperHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const dés = (s: string): string => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-
-/** Remplace le code LaTeX de chaque formule par son MathML : la page s'affiche sans feuille de style ni police en plus. */
-function mathMlPourLePapier(html: string): string {
-  return html.replace(/<(span|div)\b((?:[^>"]|"[^"]*")*\bdata-math="(?:inline|block)"(?:[^>"]|"[^"]*")*)>[^<]*<\/\1>/g, (balise: string, _nom: string, attributs: string) => {
-    const mode = /\bdata-math="(inline|block)"/.exec(attributs)?.[1];
-    const latex = /\bdata-latex="([^"]*)"/.exec(attributs)?.[1];
-    if (latex === undefined) return balise;
-    const source = dés(latex);
-    try {
-      return mode === 'block' ? `<div class="math-block" style="text-align:center">${formuleEnMathML(source, true)}</div>` : formuleEnMathML(source, false);
-    } catch {
-      return échapperHtml(source);
-    }
-  });
-}
-
 export function toHtmlDocument(doc: Noeud, title: string): string {
-  const corps = mathMlPourLePapier(generateHTML(doc, buildExtensions()));
-  return `<!doctype html>\n<html lang="fr">\n<head>\n<meta charset="utf-8">\n<title>${échapperHtml(title)}</title>\n<style>${STYLE_PAGE}</style>\n</head>\n<body>\n${corps}\n</body>\n</html>\n`;
+  const { page } = enPageWeb(pourLecture(doc));
+  const mise = nettoyerPage(doc.attrs?.page);
+  const { gauche, droite, haut, bas } = mise.marges;
+  const style = `${STYLE_PAGE.replace('LARGEUR', String(Math.round(mise.largeur - gauche - droite)))}\n@page{size:${mise.largeur}mm ${mise.hauteur}mm;margin:${haut}mm ${droite}mm ${bas}mm ${gauche}mm}\n${cssDesStyles(nettoyerStyles(doc.attrs?.styles), 'body')}${mise.fond ? `\nbody{background:${mise.fond}}` : ''}`;
+  return `<!doctype html>\n<html lang="fr">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width">\n<title>${échapperHtml(title)}</title>\n<style>${style}</style>\n</head>\n<body>\n${page.body.innerHTML}\n</body>\n</html>\n`;
 }

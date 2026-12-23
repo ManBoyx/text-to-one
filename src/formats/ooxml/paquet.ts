@@ -39,7 +39,6 @@ export class PaquetOoxml {
     } catch {
       throw new FormatError(invalide);
     }
-    if (!this.fichiers['[Content_Types].xml'] && !this.fichiers['_rels/.rels']) throw new FormatError(invalide);
   }
 
   xml(chemin: string): Document | null {

@@ -202,7 +202,7 @@ describe('ouvrir', () => {
     expect(notices).toHaveLength(4);
     expect(notices.every((n) => n.kind === 'error')).toBe(true);
     expect(notices[0].text).toMatch(/pas un document Word valide/);
-    expect(notices[2].text).toMatch(/anciens fichiers \.doc/);
+    expect(notices[2].text).toMatch(/ne sait pas lire « vieux\.doc »/);
   });
 
   it('ouvre un brouillon récupéré : modifié, sans chemin', async () => {
