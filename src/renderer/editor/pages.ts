@@ -4,6 +4,7 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { TableMap } from '@tiptap/pm/tables';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { MM_PAR_PX, estVide, nettoyerPage, remplirChamps, type Bande, type MiseEnPage } from '../../shared/mise-en-page';
+import { appel, nettoyerBibliographie, ordre, référence } from '../../shared/bibliographie';
 import { LÉGENDE } from '../../shared/renvois';
 import { cssDesStyles, nettoyerStyles } from '../../shared/styles-texte';
 import { el } from '../ui/dom';
@@ -348,6 +349,7 @@ export class MoteurDePages {
     const début = performance.now();
     this.appliquerStyles();
     this.sommaires();
+    this.sources();
     const état = cléPages.getState(this.vue.state)!;
     if (état.actif) {
       const vues: Coupure[][] = [];
@@ -360,6 +362,7 @@ export class MoteurDePages {
     } else if (état.coupures.length) this.vue.dispatch(this.vue.state.tr.setMeta(cléPages, { coupures: [] }).setMeta('addToHistory', false));
     this.remplir();
     this.sommaires();
+    this.sources();
     this.garderCurseurVisible();
     this.durée = performance.now() - début;
     this.options.surPages();
@@ -454,6 +457,30 @@ export class MoteurDePages {
         liste.append(li);
       }
       nav.replaceChildren(...(nav.dataset.titre ? [el('p', 'sommaire-titre', nav.dataset.titre)] : []), entrées.length ? liste : el('p', 'sommaire-vide', nav.dataset.genre ? 'Ajoute des légendes (Références > Légende) : elles apparaîtront ici.' : 'Donne le style « Titre 1 », « Titre 2 »… à tes titres : ils apparaîtront ici.'));
+    }
+  }
+
+  /** Les citations et la bibliographie suivent les sources du document et la norme choisie. */
+  private sources(): void {
+    const appels = [...this.vue.dom.querySelectorAll<HTMLElement>('cite.citation')];
+    const listes = [...this.vue.dom.querySelectorAll<HTMLElement>('section[data-bibliographie]')];
+    if (!appels.length && !listes.length) return;
+    const b = nettoyerBibliographie(this.vue.state.doc.attrs.sources);
+    const citées = appels.map((e) => e.dataset.source ?? '');
+    for (const e of appels) {
+      const texte = appel(b, e.dataset.source ?? '', e.dataset.pages ?? '', citées);
+      if (e.textContent !== texte) e.textContent = texte;
+    }
+    const clé = JSON.stringify([b, ordre(b, citées)]);
+    for (const liste of listes) {
+      if (liste.dataset.contenu === clé + liste.dataset.titre) continue;
+      liste.dataset.contenu = clé + liste.dataset.titre;
+      const lignes = ordre(b, citées).map((id, i) => {
+        const p = el('p', 'reference');
+        p.append(...référence(b, id, i + 1).map((m) => (m.italique ? el('em', '', m.texte) : document.createTextNode(m.texte))));
+        return p;
+      });
+      liste.replaceChildren(...(liste.dataset.titre ? [el('h1', '', liste.dataset.titre)] : []), ...(lignes.length ? lignes : [el('p', 'sommaire-vide', 'Ajoute des sources (Références > Citation) : elles apparaîtront ici.')]));
     }
   }
 

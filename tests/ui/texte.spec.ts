@@ -200,6 +200,36 @@ test.describe('références', () => {
     expect((await journal(page)).liens).toEqual([]);
   });
 
+  test('une citation et la bibliographie suivent les sources et la norme', async ({ page }) => {
+    await ouvrir(page, [p('Comme on le sait'), p('Fin')]);
+    await document_(page).locator('p').first().click();
+    await page.keyboard.press('End');
+    await ongletDuRuban(page, 'references');
+    await page.locator('.tb-citation').click();
+    await page.locator('[data-action="cite:new"]').click();
+    const champ = (libellé: string) => page.locator('dialog[open]').getByLabel(libellé, { exact: true });
+    await champ('Auteur').fill('Hugo, Victor');
+    await champ('Titre').fill('Les Misérables');
+    await champ('Année').fill('1862');
+    await valider(page);
+    const citation = document_(page).locator('cite.citation');
+    await expect(citation).toHaveText('(HUGO, 1862)');
+    await citation.dblclick();
+    await champ('Page (facultatif)').fill('42');
+    await valider(page);
+    await expect(citation).toHaveText('(HUGO, 1862, p. 42)');
+
+    await document_(page).locator('p', { hasText: 'Fin' }).click();
+    await page.keyboard.press('End');
+    await page.locator('[data-action="insert:bibliography"]').click();
+    const liste = document_(page).locator('section[data-bibliographie]');
+    await expect(liste.locator('.reference')).toHaveText('HUGO, Victor, 1862. Les Misérables.');
+    await page.locator('.tb-norme').click();
+    await page.getByRole('menuitem', { name: 'APA' }).or(page.getByRole('menuitemcheckbox', { name: 'APA' })).or(page.getByRole('menuitemradio', { name: 'APA' })).click();
+    await expect(liste.locator('.reference')).toHaveText('Hugo, V. (1862). Les Misérables.');
+    await expect(citation).toHaveText('(Hugo, 1862, p. 42)');
+  });
+
   test('le sommaire suit les titres et leurs pages, et un clic y mène', async ({ page }) => {
     await ouvrir(page, [p('Haut'), titre('Chapitre un'), { type: 'pageBreak' }, titre('Chapitre deux'), p('Fin')]);
     await document_(page).locator('p').first().click();

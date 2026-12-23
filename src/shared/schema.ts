@@ -7,6 +7,7 @@ import { TableRow } from '@tiptap/extension-table';
 import { TextAlign } from '@tiptap/extension-text-align';
 import { TextStyleKit } from '@tiptap/extension-text-style';
 import { StarterKit } from '@tiptap/starter-kit';
+import { Citation, ListeDesSources } from './bibliographie';
 import { Cellule, CelluleDEntête, Colonnes, EffetsDeTexte, FormeDesPuces, ImageIntégrée, Insertion, MarqueCommentaire, Note, Sommaire, Souligné, Suppression, Tableau, ZoneDeTexte } from './blocs-texte';
 import { LineSpacing } from './line-spacing';
 import { DocumentTexte, RéglagesDeParagraphe } from './mise-en-page';
@@ -34,6 +35,8 @@ export function buildExtensions(math: OptionsMath = {}): Extensions {
     Suppression,
     Note,
     Sommaire,
+    Citation,
+    ListeDesSources,
     ZoneDeTexte,
     Colonnes,
     PageBreak,

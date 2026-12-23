@@ -27,7 +27,9 @@ import { créerÉditeur } from './create-editor';
 import { créerBarreRecherche } from './find-bar';
 import { cléPages, moteurDe } from './pages';
 import { créerPoignées } from './poignees';
+import { nettoyerBibliographie } from '../../shared/bibliographie';
 import { créerRègle } from './regle';
+import { ouvrirCitation } from './sources';
 import { Relecture, listerCommentaires, listerRévisions } from './relecture';
 import { ongletsTexte } from './ruban-texte';
 import { créerPlan, créerVoletRelecture } from './volets-texte';
@@ -44,7 +46,7 @@ export interface EditorSession {
 
 /** Remplace tout le contenu sans l'ajouter à l'historique « annuler » ni le compter comme une modification. */
 function remplacerContenu(éditeur: Editor, doc: JSONContent): void {
-  const { page, styles, commentaires, suivi } = doc.attrs ?? {};
+  const { page, styles, commentaires, suivi, sources } = doc.attrs ?? {};
   const noeud = éditeur.schema.nodeFromJSON({ ...doc, attrs: {} });
   noeud.check(); // lève une erreur si le document ne respecte pas le schéma
   const tr = éditeur.state.tr
@@ -53,6 +55,7 @@ function remplacerContenu(éditeur: Editor, doc: JSONContent): void {
     .setDocAttribute('styles', nettoyerStyles(styles))
     .setDocAttribute('commentaires', nettoyerCommentaires(commentaires))
     .setDocAttribute('suivi', suivi === true)
+    .setDocAttribute('sources', sources ? nettoyerBibliographie(sources) : null)
     .setMeta('addToHistory', false)
     .setMeta('preventUpdate', true);
   éditeur.view.dispatch(tr);
@@ -345,6 +348,7 @@ export function créerSession(hôte: HTMLElement, bridge: Bridge, options: { id?
   });
   zoneÉditeur.addEventListener('dblclick', (événement) => {
     const cible = événement.target as HTMLElement;
+    if (cible.closest('cite.citation')) void ouvrirCitation(éditeur);
     if (cible.closest('sup.note')) void ouvrirNote(éditeur, éditeur.state.selection.from);
   });
   // Un clic sous la dernière ligne, ou dans le gris à côté de la page, garde le clavier dans le document.

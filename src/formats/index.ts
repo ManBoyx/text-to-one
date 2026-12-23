@@ -17,12 +17,15 @@ import { décoderTexte, signature } from './signature';
 import { importerTexteBrut } from './texte-brut';
 import { packTto, unpackTto } from './tto';
 
+import { écrireSources } from '../shared/bibliographie';
+
 export { FormatError } from './errors';
 
 const encodeur = new TextEncoder();
 
 /** Transforme le document en octets prêts à être écrits dans un fichier du type demandé. */
 export async function encodeDocument(kind: SaveKind, doc: JSONContent, title: string): Promise<Uint8Array> {
+  if (kind !== 'tto') doc = écrireSources(doc);
   switch (kind) {
     case 'tto': return packTto(doc);
     case 'docx': return exportDocx(doc, title);
@@ -114,6 +117,7 @@ function contenuDe(doc: JSONContent): Set<string> {
 }
 
 const MOTS: [string, string][] = [
+  ['citation', 'le lien des citations avec leurs sources (elles sont écrites en texte)'],
   ['bandes', 'les en-têtes et pieds de page'], ['filigrane', 'le filigrane'], ['commentaire', 'les commentaires'], ['insertion', 'le suivi des modifications'], ['suppression', 'le suivi des modifications'], ['zoneTexte', 'les zones de texte'], ['colonnes', 'les colonnes'],
   ['habillage', "la place des images dans le texte"], ['mathInline', 'les formules (écrites en LaTeX)'], ['mathBlock', 'les formules (écrites en LaTeX)'], ['media', 'les sons et les vidéos'], ['image', 'les images'], ['table', 'les tableaux'], ['style', 'les styles'], ['note', 'les notes de bas de page'],
 ];
@@ -130,7 +134,7 @@ const PERDU: Partial<Record<SaveKind, string[]>> = {
 
 export function pertes(kind: SaveKind, doc: JSONContent): string[] {
   const vu = contenuDe(doc);
-  const perdu = PERDU[kind] ?? [];
+  const perdu = [...(PERDU[kind] ?? []), ...(kind === 'tto' ? [] : ['citation'])];
   return [...new Set(MOTS.filter(([clé]) => perdu.includes(clé) && vu.has(clé)).map(([, mots]) => mots))];
 }
 

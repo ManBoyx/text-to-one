@@ -4,6 +4,7 @@ import type { Bridge } from '../../shared/bridge';
 import { proposer, type LigneDeContexte } from '../ui/contexte';
 import { runAction, type EditorUi } from './actions';
 import { changerNoeud, noeudAutour, suivreLien } from './commandes-texte';
+import { ouvrirBibliographie, ouvrirCitation } from './sources';
 import { ouvrirImage, ouvrirNote, ouvrirParagraphe, ouvrirPolice, ouvrirSommaire, ouvrirZone } from './fenetres-texte';
 
 /** Le clic droit dans le document : ce qu'on peut faire de l'endroit visé, ajouté au menu du système. */
@@ -12,7 +13,7 @@ export function brancherClicDroit(éditeur: Editor, zone: HTMLElement, bridge: B
   zone.addEventListener('contextmenu', (e) => {
     const cible = e.target as HTMLElement;
     // Une image, une formule ou une note visée devient la sélection, comme dans Word.
-    const objet = cible.closest<HTMLElement>('img, .math-inline, .math-block, sup.note, nav[data-sommaire]');
+    const objet = cible.closest<HTMLElement>('img, .math-inline, .math-block, sup.note, cite.citation, section[data-bibliographie], nav[data-sommaire]');
     if (objet && éditeur.view.dom.contains(objet)) {
       const pos = éditeur.view.posAtDOM(objet, 0);
       for (const p of [pos, pos - 1]) {
@@ -35,6 +36,8 @@ export function brancherClicDroit(éditeur: Editor, zone: HTMLElement, bridge: B
       const { from } = éditeur.state.selection;
       lignes.push({ libellé: 'Modifier la note…', faire: () => void ouvrirNote(éditeur, from) }, { libellé: 'Supprimer la note', faire: () => c().deleteSelection().run() });
     } else if (choisi === 'mathInline' || choisi === 'mathBlock') lignes.push({ libellé: 'Modifier la formule…', faire: () => void runAction('insert:math', éditeur, ui) });
+    else if (choisi === 'citation') lignes.push({ libellé: 'Modifier la citation…', faire: () => void ouvrirCitation(éditeur) }, { libellé: 'Supprimer la citation', faire: () => c().deleteSelection().run() });
+    else if (choisi === 'bibliographie') lignes.push({ libellé: 'Titre de la bibliographie…', faire: () => void ouvrirBibliographie(éditeur) }, { libellé: 'Supprimer la bibliographie', faire: () => c().deleteSelection().run() });
     else if (choisi === 'sommaire') lignes.push({ libellé: 'Réglages du sommaire…', faire: () => void ouvrirSommaire(éditeur) }, { libellé: 'Supprimer le sommaire', faire: () => c().deleteSelection().run() });
     else {
       const lien = éditeur.isActive('link') ? String(éditeur.getAttributes('link').href ?? '') : '';

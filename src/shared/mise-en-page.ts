@@ -96,7 +96,7 @@ export function nettoyerCommentaires(brut: unknown): Record<string, Commentaire>
 /** Le document lui-même porte sa mise en page, ses styles, ses commentaires et l'état du suivi des modifications. */
 export const DocumentTexte = Document.extend({
   addAttributes() {
-    return { page: { default: null, rendered: false }, styles: { default: null, rendered: false }, commentaires: { default: null, rendered: false }, suivi: { default: false, rendered: false } };
+    return { page: { default: null, rendered: false }, styles: { default: null, rendered: false }, commentaires: { default: null, rendered: false }, suivi: { default: false, rendered: false }, sources: { default: null, rendered: false } };
   },
 });
 
