@@ -320,7 +320,7 @@ export function ongletsPrésentation(a: Atelier, o: OutilsPrésentation): Onglet
 
   // ---------- Onglets contextuels ----------
   const taille = (axe: 'w' | 'h'): ÉlémentDeRuban => ({
-    type: 'liste', titre: axe === 'w' ? 'Largeur' : 'Hauteur', classe: `sl-taille-${axe}`, largeur: 84, options: () => [], valeur: () => { const x = objet(); return x ? String(Math.round((x[axe] / 96) * 254) / 100) : ''; }, écrire: (v) => (v ? `${v.replace('.', ',')} cm` : ''), libre: (s) => { const n = Number(s.replace(',', '.').replace(/\s*cm$/i, '')); return Number.isFinite(n) && n >= 0 && n < 500 ? String(n) : null; }, choisir: (v) => scène.modifier((x) => scène.dimensionner(x, axe, (Number(v) / 2.54) * 96), true),
+    type: 'liste', titre: axe === 'w' ? 'Largeur' : 'Hauteur', classe: `sl-taille sl-taille-${axe}`, largeur: 78, options: () => [], valeur: () => { const x = objet(); return x ? String(Math.round((x[axe] / 96) * 254) / 100) : ''; }, écrire: (v) => (v ? `${v.replace('.', ',')} cm` : ''), libre: (s) => { const n = Number(s.replace(',', '.').replace(/\s*cm$/i, '')); return Number.isFinite(n) && n >= 0 && n < 500 ? String(n) : null; }, choisir: (v) => scène.modifier((x) => scène.dimensionner(x, axe, (Number(v) / 2.54) * 96), true),
   });
   const groupeTaille = (): Onglet['groupes'][number] => ({ titre: 'Taille', icône: Scaling, contenu: [{ rangées: [[libellé('Haut.'), taille('h')], [libellé('Larg.'), taille('w')]] }], plus: { titre: 'Taille et position', faire: () => o.format.montrerSection('taille') } });
   const formeOnglet: Onglet = {

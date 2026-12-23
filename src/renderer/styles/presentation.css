@@ -649,6 +649,10 @@
 .sl-duree .liste-champ {
   text-align: left;
 }
+/* Une mesure se tape : pas de liste à ouvrir. */
+.sl-taille .liste-chevron {
+  display: none;
+}
 .rb-texte {
   align-self: center;
   padding: 0 4px;
