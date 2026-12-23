@@ -105,7 +105,7 @@ export function lireRègle(f: Flux, b: Bloc | undefined): { marge?: number; retr
   const m = c.u32();
   if (m & 2) c.u16();
   let tabulation = m & 1 ? c.u16() : undefined;
-  if (m & 4) { const n = c.u16(); const premier = n ? c.u16() : 0; c.i += Math.max(0, n * 4 - 2); if (premier > 24) tabulation = premier; }
+  if (m & 4) { const n = c.u16(); const premier = n ? c.u16() : 0; c.i += Math.max(0, n * 4 - 2); if (premier > 24 && !tabulation) tabulation = premier; }
   return Array.from({ length: 5 }, (_, i) => {
     const marge = m & (8 << i) ? c.i16() : undefined;
     const retrait = m & (0x100 << i) ? c.i16() : undefined;
