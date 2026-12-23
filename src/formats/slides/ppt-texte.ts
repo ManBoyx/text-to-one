@@ -13,7 +13,7 @@ export interface Réglages {
   tailleDePuce?: number; aTaille?: boolean;
   signe?: number;
   numéro?: number; début?: number; aNuméro?: boolean;
-  alignement?: number; ligne?: number; avant?: number; après?: number; marge?: number; retrait?: number; droiteÀGauche?: boolean;
+  alignement?: number; ligne?: number; avant?: number; après?: number; marge?: number; retrait?: number; tabulation?: number; droiteÀGauche?: boolean;
   // lettres
   gras?: boolean; italique?: boolean; souligné?: boolean;
   police?: number; policeDeSigne?: number; taille?: number; couleur?: number; hauteur?: number;
@@ -50,7 +50,7 @@ function paragraphe(c: Curseur): Réglages {
   r.après = si(0x4000, () => c.i16());
   r.marge = si(0x100, () => c.i16());
   r.retrait = si(0x400, () => c.i16());
-  si(0x8000, () => c.u16());
+  r.tabulation = si(0x8000, () => c.u16());
   si(0x100000, () => c.sauterListe(4));
   si(0x10000, () => c.u16());
   si(0xe0000, () => c.u16());
@@ -99,17 +99,17 @@ export function lireNiveauxDeMasque(f: Flux, b: Bloc): Réglages[] {
 export const lireRéglagesSeuls = (f: Flux, b: Bloc | undefined, sorte: 'paragraphe' | 'lettres'): Réglages => (b ? (sorte === 'paragraphe' ? paragraphe : lettres)(new Curseur(f, b.a, b.b)) : {});
 
 /** Les retraits propres à une zone de texte, niveau par niveau. */
-export function lireRègle(f: Flux, b: Bloc | undefined): { marge?: number; retrait?: number }[] {
+export function lireRègle(f: Flux, b: Bloc | undefined): { marge?: number; retrait?: number; tabulation?: number }[] {
   if (!b) return [];
   const c = new Curseur(f, b.a, b.b);
   const m = c.u32();
   if (m & 2) c.u16();
-  if (m & 1) c.u16();
-  if (m & 4) c.sauterListe(4);
+  let tabulation = m & 1 ? c.u16() : undefined;
+  if (m & 4) { const n = c.u16(); const premier = n ? c.u16() : 0; c.i += Math.max(0, n * 4 - 2); if (premier > 24) tabulation = premier; }
   return Array.from({ length: 5 }, (_, i) => {
     const marge = m & (8 << i) ? c.i16() : undefined;
     const retrait = m & (0x100 << i) ? c.i16() : undefined;
-    return { ...(marge !== undefined ? { marge } : {}), ...(retrait !== undefined ? { retrait } : {}) };
+    return { ...(marge !== undefined ? { marge } : {}), ...(retrait !== undefined ? { retrait } : {}), ...(tabulation ? { tabulation } : {}) };
   });
 }
 
@@ -154,6 +154,7 @@ export function enStyle(r: Réglages, police: (n: number | undefined) => string 
   if (r.marge !== undefined) s.margin = r1(r.marge / 6);
   if (r.retrait !== undefined || r.marge !== undefined) s.indent = r1(((r.retrait ?? 0) - (r.marge ?? 0)) / 6);
   if (r.droiteÀGauche) s.rtl = true;
+  if (r.tabulation && r.tabulation >= 24 && r.tabulation !== 576) s.tab = r1(r.tabulation / 6);
   if (r.puce) {
     const taille = r.aTaille !== false && r.tailleDePuce && r.tailleDePuce >= 25 && r.tailleDePuce !== 100 ? { size: Math.min(400, r.tailleDePuce) } : {};
     const teinte = r.aCouleur && r.couleurDePuce !== undefined ? couleur(r.couleurDePuce) : undefined;
@@ -162,7 +163,7 @@ export function enStyle(r: Réglages, police: (n: number | undefined) => string 
     else {
       const p = r.aPolice ? police(r.policeDePuce) : undefined;
       const code = r.signe ?? 0x2022;
-      const vrai = p && /^(symbol|wingdings)/i.test(p) ? (/^symbol/i.test(p) ? symbole(p, code) : puceLisible(String.fromCharCode(code < 0x100 ? 0xf000 + code : code), p)) : puceLisible(String.fromCharCode(code));
+      const vrai = p && /^(symbol|wingdings|monotype sorts|(itc )?zapf ?dingbats)/i.test(p) ? (/^symbol/i.test(p) ? symbole(p, code) : puceLisible(String.fromCharCode(code < 0x100 ? 0xf000 + code : code), p)) : puceLisible(String.fromCharCode(code));
       s.bullet = { char: vrai || '•', ...suite };
     }
   }

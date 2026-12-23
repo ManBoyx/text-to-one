@@ -16,10 +16,12 @@ type Css = Record<string, string>;
 export const enStyle = (css: Css): string => Object.entries(css).map(([k, v]) => `${k}:${v}`).join(';');
 const r2 = (n: number): number => Math.round(n * 100) / 100;
 
+/** Les polices à empattements les plus courantes : sans elles, une autre du même genre les remplace. */
+const EMPATTEMENTS = /times|roman|georgia|garamond|palatino|antiqua|bookman|century(?! gothic)|cambria|caslon|baskerville|didot|bodoni|rockwell|minion|new york|playfair|merriweather|lora|constantia/i;
 export function policeCss(nom: string | undefined, thème: Thème): string {
   const n = nom === '+titre' ? thème.titleFont : !nom || nom === '+texte' ? thème.bodyFont : nom;
   const famille = familleDe(n);
-  return famille.includes(',') ? famille : `${famille}, Arial, "Liberation Sans", sans-serif`;
+  return famille.includes(',') ? famille : /(?<!sans[ -]?)serif/i.test(n) || EMPATTEMENTS.test(n) ? `${famille}, Georgia, "Times New Roman", "Liberation Serif", serif` : /narrow|condensed/i.test(n) ? `${famille}, "Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif` : /courier|mono|consol|lucida console/i.test(n) ? `${famille}, "Courier New", "Liberation Mono", monospace` : `${famille}, Arial, "Liberation Sans", sans-serif`;
 }
 /** Toutes les tailles suivent « --e », la réduction due à l'ajustement automatique. */
 const enPx = (pt: number): string => `calc(var(--e, 1) * ${r2(pt * PX_PAR_POINT)}px)`;
@@ -65,6 +67,7 @@ export function cssDuParagraphe(s: LevelStyle, taille: number, puce: string, c: 
   if (s.before) css['padding-top'] = enPx(espaceEnPoints(s.before, taille));
   if (s.after) css['padding-bottom'] = enPx(espaceEnPoints(s.after, taille));
   if (s.rtl) css.direction = 'rtl';
+  if (s.tab) css['tab-size'] = `${r2(s.tab)}px`;
   if (puce) {
     // Sans réglage propre, la puce prend l'aspect du premier mot.
     const b = s.bullet ?? {};

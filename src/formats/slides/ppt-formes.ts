@@ -70,7 +70,7 @@ export function convertirRéglages(forme: string, brut: (number | undefined)[], 
 const n2 = (n: number): number => Math.round(n * 100) / 100;
 
 /** Un tracé libre : ses points et ses segments, mis à la taille w × h. */
-export function lireTracéBinaire(p: Propriétés, w: number, h: number): Trait[] | undefined {
+export function lireTracéBinaire(p: Propriétés, w: number, h: number, genre = 0): Trait[] | undefined {
   const pts = lireListe(p.get(P.points)?.complexe, 2);
   if (pts.length < 2) return undefined;
   const [g, t] = [(p.get(P.gauche)?.v ?? 0) | 0, (p.get(P.haut)?.v ?? 0) | 0];
@@ -83,7 +83,6 @@ export function lireTracéBinaire(p: Propriétés, w: number, h: number): Trait[
   const parts: Trait[] = [];
   let [s, i, fond, trait] = ['', 0, true, true];
   const finir = (): void => { if (/[LC]/.test(s)) parts.push({ d: s, ...(fond ? {} : { fond: false }), ...(trait ? {} : { trait: false }) }); [s, fond, trait] = ['', true, true]; };
-  if (!segments.length) return [{ d: `M${pts.map(pt).join('L')}`, fond: false }];
   /** Un arc d'ellipse, en courbes d'un huitième de tour au plus. */
   const arc = (cx: number, cy: number, rx: number, ry: number, a0: number, a1: number, relier: boolean): void => {
     const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) / (Math.PI / 4)));
@@ -98,6 +97,17 @@ export function lireTracéBinaire(p: Propriétés, w: number, h: number): Trait[
       s += `C${[ax - k * rx * Math.sin(u), ay + k * ry * Math.cos(u), bx + k * rx * Math.sin(z), by - k * ry * Math.cos(z), bx, by].map(n2).join(' ')}`;
     }
   };
+  // Un arc tout fait : le cadre de son ellipse, ses deux bouts, puis les mêmes pour le secteur et le centre.
+  if (!segments.length && genre === 19 && pts.length >= 9) {
+    const [h1, h2, de, à] = pts;
+    const [cx, cy, rx, ry] = [(x(h1) + x(h2)) / 2, (y(h1) + y(h2)) / 2, Math.abs(x(h2) - x(h1)) / 2 || 1, Math.abs(y(h2) - y(h1)) / 2 || 1];
+    const angle = (v: number[]): number => Math.atan2((y(v) - cy) / ry, (x(v) - cx) / rx);
+    let a1 = angle(à);
+    while (a1 <= angle(de)) a1 += 2 * Math.PI;
+    arc(cx, cy, rx, ry, angle(de), a1, false);
+    return [{ d: `${s}L${pt(pts[8])}Z`, trait: false }, { d: s, fond: false }];
+  }
+  if (!segments.length) return [{ d: `M${pts.map(pt).join('L')}`, fond: false }];
   for (const seg of segments) {
     if (i > pts.length || s.length > 400000) break;
     const genre = seg >> 13;
@@ -111,7 +121,7 @@ export function lireTracéBinaire(p: Propriétés, w: number, h: number): Trait[
       const code = (seg >> 8) & 0x1f;
       const nb = seg & 0xff;
       if (code === 10) fond = false;
-      else if (code === 15) trait = false;
+      else if (code === 11) trait = false;
       else if ((code === 1 || code === 2) && nb >= 3) {
         for (let q = 0; q + 3 <= nb && pts[i + 2]; q += 3, i += 3) {
           const [c, r, a] = [pts[i], pts[i + 1], pts[i + 2]];

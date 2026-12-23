@@ -4,7 +4,9 @@ import type { PaquetOoxml } from '../ooxml/paquet';
 import { CORRESPONDANCE, couleurDrawingML, type ThèmeOffice } from '../ooxml/couleurs';
 import { attr, attrNombre, descendants, enfants, estOui, premier } from '../xml';
 import { avecOpacité, lireCouleur, nuancer, écrireCouleur, type Couleur, type CouleurLue } from './couleurs';
+import { signesLisibles } from './ecarts';
 import { dessinWindows } from './metafichiers';
+import { dessinPict } from './pict';
 import { sansVide, type Bullet, type Dash, type Fill, type GradientStop, type LevelStyle, type LineEnd, type NumStyle, type Paragraph, type Run, type RunStyle, type Shadow, type Stroke, type TextBody, type TextLayout } from './model';
 import { nettoyerLien, nettoyerPolice } from './ttp';
 
@@ -80,18 +82,18 @@ export function lireImage(l: Lecture, blip: Element | undefined): string | null 
   for (const e of [svg, blip]) {
     const r = l.p.relations(l.partie).get(attr(e, 'embed') ?? '');
     const image = r && !r.externe ? (l.p.image(r.cible) ?? dessinDuFichier(l, r.cible)) : null;
-    if (image) return bicolore(image, premier(blip, 'duotone'), l);
+    if (image) return bicolore(sansFond(image, premier(blip, 'clrChange'), l), premier(blip, 'duotone'), l);
   }
   return null;
 }
 
 const dessins = new WeakMap<object, Map<string, string | null>>();
-/** Un dessin Windows (EMF, WMF) du fichier, refait une seule fois en SVG. */
+/** Un vieux dessin (EMF, WMF, PICT) du fichier, refait une seule fois en SVG. */
 function dessinDuFichier(l: Lecture, chemin: string): string | null {
-  if (!/\.(emf|wmf|emz|wmz)$/i.test(chemin) || !l.p.fichiers[chemin]) return null;
+  if (!/\.(emf|wmf|emz|wmz|pict|pct)$/i.test(chemin) || !l.p.fichiers[chemin]) return null;
   let faits = dessins.get(l.p);
   if (!faits) dessins.set(l.p, (faits = new Map()));
-  if (!faits.has(chemin)) faits.set(chemin, dessinWindows(l.p.fichiers[chemin]));
+  if (!faits.has(chemin)) faits.set(chemin, /pi?ct$/i.test(chemin) ? dessinPict(l.p.fichiers[chemin]) : dessinWindows(l.p.fichiers[chemin]));
   return faits.get(chemin)!;
 }
 
@@ -104,12 +106,31 @@ function bicolore(src: string, duotone: Element | undefined, l: Lecture): string
     return c && toRgb(enHexa(c, l)).map((v) => Math.round((v / 255) * 1000) / 1000);
   });
   const [a, b] = tons;
+  if (!a || !b) return src;
+  return filtrer(src, `<feColorMatrix values="${'.2126 .7152 .0722 0 0 '.repeat(3)}0 0 0 1 0"/><feComponentTransfer>${['R', 'G', 'B'].map((n, i) => `<feFunc${n} type="table" tableValues="${a[i]} ${b[i]}"/>`).join('')}</feComponentTransfer>`);
+}
+
+/** L'image, vue à travers un filtre SVG. */
+function filtrer(src: string, filtre: string): string {
   const octets = dataUrlToBytes(src);
-  const taille = octets && !/svg/.test(octets.mime) ? readImageSize(octets.bytes) : null;
-  if (!a || !b || !taille) return src;
+  if (!octets) return src;
+  const cadre = /svg/.test(octets.mime) ? /viewBox="[-\d.]+ [-\d.]+ ([\d.]+) ([\d.]+)"/.exec(new TextDecoder().decode(octets.bytes.subarray(0, 2000))) : null;
+  const taille = cadre ? { width: Number(cadre[1]), height: Number(cadre[2]) } : readImageSize(octets.bytes);
+  if (!taille?.width || !taille.height) return src;
   const { width: w, height: h } = taille;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><filter id="t" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="${'.2126 .7152 .0722 0 0 '.repeat(3)}0 0 0 1 0"/><feComponentTransfer>${['R', 'G', 'B'].map((n, i) => `<feFunc${n} type="table" tableValues="${a[i]} ${b[i]}"/>`).join('')}</feComponentTransfer></filter><image width="${w}" height="${h}" href="${src}" filter="url(#t)"/></svg>`;
-  return `data:image/svg+xml;base64,${btoa(svg)}`;
+  return `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><filter id="t" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">${filtre}</filter><image width="${w}" height="${h}" preserveAspectRatio="none" href="${src}" filter="url(#t)"/></svg>`)}`;
+}
+
+/** Rend transparente une couleur de l'image, à peu de chose près. */
+export function couleurTransparente(src: string, hexa: string): string {
+  const table = (v: number): string => Array.from({ length: 64 }, (_, i) => (Math.abs(i - Math.min(63, Math.floor(v / 4))) < 1 ? 1 : 0)).join(' ');
+  return filtrer(src, `<feComponentTransfer>${['R', 'G', 'B'].map((n, i) => `<feFunc${n} type="discrete" tableValues="${table(toRgb(hexa)[i])}"/>`).join('')}</feComponentTransfer><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1 -1 -1 0 3" result="m"/><feComposite operator="in" in="SourceGraphic" in2="m"/>`);
+}
+function sansFond(src: string, change: Element | undefined, l: Lecture): string {
+  const [de, vers] = [premier(change, 'clrFrom'), premier(change, 'clrTo')];
+  const alpha = descendants(vers, 'alpha')[0];
+  const c = alpha && (attrNombre(alpha, 'val') ?? 0) < 1000 ? lireCouleurDml(de, l) : null;
+  return c ? couleurTransparente(src, enHexa(c, l)) : src;
 }
 
 /** undefined : rien n'est dit ; null : aucun fond. */
@@ -242,6 +263,13 @@ export function lireMorceau(rPr: Element | undefined, l: Lecture): RunStyle {
   });
 }
 
+/** L'écart des tabulations ; des taquets posés à la main, on ne garde que le premier. */
+function taquet(pPr: Element, parent: LevelStyle): number | undefined {
+  const posé = Math.min(...enfants(premier(pPr, 'tabLst'), 'tab').map((t) => attrNombre(t, 'pos') ?? 0).filter((v) => v > 0));
+  const v = Number.isFinite(posé) ? Math.max(4, enPx(posé) - Math.max(0, enPx(attrNombre(pPr, 'marL') ?? 0))) : attrNombre(pPr, 'defTabSz') ? enPx(attrNombre(pPr, 'defTabSz')) : undefined;
+  return !v || (Math.abs(v - 96) < 0.5 && parent.tab === undefined) ? undefined : v;
+}
+
 /** Les propriétés d'un paragraphe ou d'un niveau ; `parent` complète une puce dont seule la couleur ou la taille change. */
 export function lireParagraphe(pPr: Element | undefined, l: Lecture, parent: LevelStyle = {}, taille = 18): LevelStyle {
   if (!pPr) return {};
@@ -269,7 +297,7 @@ export function lireParagraphe(pPr: Element | undefined, l: Lecture, parent: Lev
   return sansVide<LevelStyle>({
     align: ALIGNEMENTS[attr(pPr, 'algn') ?? ''], bullet, margin: attrNombre(pPr, 'marL') === undefined ? undefined : Math.max(0, enPx(attrNombre(pPr, 'marL'))), indent: attrNombre(pPr, 'indent') === undefined ? undefined : enPx(attrNombre(pPr, 'indent')),
     line: pct ? Math.max(0.1, /%/.test(pct) ? parseFloat(pct) / 100 : Number(pct) / 100000) : undefined, lineExact: attrNombre(premier(interligne, 'spcPts'), 'val') ? attrNombre(premier(interligne, 'spcPts'), 'val')! / 100 : undefined,
-    before: espace('spcBef'), after: espace('spcAft'), rtl: attr(pPr, 'rtl') !== null && estOui(pPr, 'rtl') ? true : undefined,
+    before: espace('spcBef'), after: espace('spcAft'), rtl: attr(pPr, 'rtl') !== null && estOui(pPr, 'rtl') ? true : undefined, tab: taquet(pPr, parent),
   });
 }
 
@@ -306,7 +334,8 @@ export function lireParagraphes(txBody: Element | undefined, l: Lecture, niveaux
         const text = premier(e, 't')?.textContent ?? '';
         const style = lireMorceau(premier(e, 'rPr'), l);
         const field = e.localName === 'fld' ? (type === 'slidenum' ? ('slidenum' as const) : /^datetime/.test(type) ? ('date' as const) : undefined) : undefined;
-        if (text || field) runs.push(sansVide<Run>({ text: text.replace(/\v|_x000B_/g, '\n'), field, ...style }));
+        const signes = attr(premier(premier(e, 'rPr'), 'sym'), 'typeface') ?? undefined;
+        if (text || field) runs.push(sansVide<Run>({ field, ...style, ...signesLisibles(text.replace(/\v|_x000B_/g, '\n'), style.font, signes) }));
       } else if (e.localName === 'br') {
         const dernier = runs[runs.length - 1];
         if (dernier && !dernier.field) dernier.text += '\n';

@@ -1,3 +1,4 @@
+import { estPoliceDeSymboles, symbole } from '../symboles';
 import type { SlideObject } from './model';
 
 /** Le rectangle droit qui contient un objet, même tourné. */
@@ -10,7 +11,7 @@ export function étendue(o: SlideObject): [number, number, number, number] {
 }
 
 export const CLÉS_DE_LETTRES = ['font', 'size', 'bold', 'italic', 'underline', 'strike', 'color', 'highlight', 'script', 'caps', 'spacing'] as const;
-export const CLÉS_DE_PARAGRAPHE = ['align', 'bullet', 'margin', 'indent', 'line', 'lineExact', 'before', 'after', 'rtl'] as const;
+export const CLÉS_DE_PARAGRAPHE = ['align', 'bullet', 'margin', 'indent', 'line', 'lineExact', 'before', 'after', 'rtl', 'tab'] as const;
 /** Ce qu'il faut écrire pour passer de ce qui est hérité à ce qui est voulu. */
 export function écart<T extends object, K extends keyof T>(voulu: T, hérité: Partial<T>, clés: readonly K[]): Partial<T> {
   const r: Partial<T> = {};
@@ -22,4 +23,13 @@ export function écart<T extends object, K extends keyof T>(voulu: T, hérité: 
     else if (k === 'spacing' && hérité[k]) r[k] = 0 as T[K];
   }
   return r;
+}
+
+/** Les signes des polices de dessins (Wingdings, Symbol), rendus par de vrais caractères ; leur police ne sert alors plus. */
+export function signesLisibles(text: string, police: string | undefined, signes = police): { text: string; font?: undefined } {
+  const dessins = estPoliceDeSymboles(police);
+  if (!dessins && !/[\uf000-\uf0ff]/.test(text)) return { text };
+  const nom = dessins ? police : estPoliceDeSymboles(signes) ? signes : 'Wingdings';
+  const lisible = [...text].map((c) => { const code = c.charCodeAt(0); return (code >= 0xf000 && code <= 0xf0ff) || (dessins && code > 0x20 && code <= 0xff) ? symbole(nom, code) || c : c; }).join('');
+  return dessins && lisible !== text ? { text: lisible, font: undefined } : { text: lisible };
 }

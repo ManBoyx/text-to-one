@@ -73,6 +73,8 @@ export interface ParaStyle {
   before?: number;
   after?: number;
   rtl?: boolean;
+  /** Écart entre les taquets de tabulation, en pixels (96 si rien n'est dit). */
+  tab?: number;
 }
 
 export type LevelStyle = ParaStyle & RunStyle;
@@ -378,8 +380,8 @@ export function nouvelId(): string {
 
 /** Un texte brut : une ligne par paragraphe. */
 export function corpsDeTexte(texte = '', style: LevelStyle = {}, mise: TextLayout = {}): TextBody {
-  const { align, bullet, margin, indent, line, lineExact, before, after, rtl, ...run } = style;
-  const para = sansVide({ align, bullet, margin, indent, line, lineExact, before, after, rtl });
+  const { align, bullet, margin, indent, line, lineExact, before, after, rtl, tab, ...run } = style;
+  const para = sansVide({ align, bullet, margin, indent, line, lineExact, before, after, rtl, tab });
   const paragraphs = texte.split('\n').map((l): Paragraph => ({ ...para, runs: l ? [{ text: l, ...run }] : [], ...(l || !Object.keys(run).length ? {} : { end: { ...run } }) }));
   return { ...mise, paragraphs };
 }

@@ -10,7 +10,7 @@ import { signature } from '../signature';
 import { attr, attrNombre, descendants, enfants, premier } from '../xml';
 import { CLÉS_DE_COULEUR, enHex, type Thème } from './couleurs';
 import { DispositionsLues, INVITES, prendrePlace, type MaîtreLu } from './dispositions-lues';
-import { CLÉS_DE_LETTRES, CLÉS_DE_PARAGRAPHE, écart, étendue } from './ecarts';
+import { CLÉS_DE_LETTRES, CLÉS_DE_PARAGRAPHE, signesLisibles, écart, étendue } from './ecarts';
 import { NIVEAU_DE_BASE, styleDeNiveau } from './heritage';
 import { MAX_OBJECTS, MAX_SLIDES, estVideTexte, nouvelId, sansVide, type Anim, type AnimEffect, type Borders, type Cell, type Direction, type Fill, type ImageObject, type LevelStyle, type MediaObject, type Paragraph, type Place, type Run, type RunStyle, type ShapeObject, type Slide, type SlideLayout, type SlideObject, type SlidesDoc, type Stroke, type TableObject, type TextBody, type TextLayout, type Transition } from './model';
 import { CÔTÉS_ODF, EFFETS_ODF, RÔLES, TRANSITIONS_ODF, retourner } from './odp-commun';
@@ -171,7 +171,7 @@ class LecteurOdp {
       for (const r of runs) {
         const base: Partial<LevelStyle> = r.link ? { ...hérité, color: 'hlink', underline: true } : hérité;
         const s = this.styles.lettres(r.aspect.t, sombre, plus.titre);
-        const run = sansVide<Run>({ text: r.texte, field: r.field, ...(écart(s, base, CLÉS_DE_LETTRES) as RunStyle), link: r.link });
+        const run = sansVide<Run>({ field: r.field, ...(écart(s, base, CLÉS_DE_LETTRES) as RunStyle), ...signesLisibles(r.texte, s.font), link: r.link });
         if (r.link && s.underline === undefined) delete run.underline;
         const dernier = para.runs[para.runs.length - 1];
         const { text: _a, ...x } = run;

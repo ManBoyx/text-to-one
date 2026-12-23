@@ -7,9 +7,10 @@ import { bytesToDataUrl } from '../images';
 import { PROTÉGÉ } from '../ooxml/paquet';
 import { CLÉS_DE_COULEUR, enHex, type CléDeCouleur, type Couleur, type Thème } from './couleurs';
 import { DispositionsLues, INVITES, prendrePlace, type MaîtreLu } from './dispositions-lues';
-import { CLÉS_DE_LETTRES, CLÉS_DE_PARAGRAPHE, écart } from './ecarts';
+import { CLÉS_DE_LETTRES, CLÉS_DE_PARAGRAPHE, signesLisibles, écart } from './ecarts';
 import { NIVEAU_DE_BASE, styleDeNiveau } from './heritage';
 import { estVideTexte, MARGES_DE_TEXTE, MAX_OBJECTS, MAX_SLIDES, nouvelId, sansVide, type Anim, type AnimEffect, type Borders, type Cell, type Dash, type Direction, type Fill, type GroupObject, type ImageObject, type LevelStyle, type LineEnd, type Paragraph, type PictureFill, type Place, type Run, type RunStyle, type ShapeObject, type Slide, type SlideObject, type SlidesDoc, type Stroke, type TableObject, type TextBody, type TextLayout, type Transition } from './model';
+import { couleurTransparente } from './dml';
 import { dessinDeBloc } from './metafichiers';
 import { noter, phrasesDePerte, type Pertes } from './pertes';
 import { B, Flux, lireListe, lireOptions, lireRépertoire, P, type Bloc, type Propriétés } from './ppt-binaire';
@@ -40,7 +41,7 @@ const PLACES: Record<number, string> = { 1: 'title', 2: 'obj', 3: 'ctrTitle', 4:
 /** Le rang de chaque couleur dans le jeu de huit couleurs d'un masque. */
 const CLÉS: CléDeCouleur[] = ['bg1', 'tx1', 'bg2', 'tx2', 'accent1', 'accent2', 'hlink', 'folHlink'];
 
-interface Texte { sorte: number; texte: string; paras: Tronçon[]; lettres: Tronçon[]; règle: { marge?: number; retrait?: number }[]; champs: Map<number, 'slidenum' | 'date' | 'pied' | 'entete' | 'dateLibre'>; liens: { de: number; à: number; lien: string }[]; style9: ReturnType<typeof lireStyle9> }
+interface Texte { sorte: number; texte: string; paras: Tronçon[]; lettres: Tronçon[]; règle: { marge?: number; retrait?: number; tabulation?: number }[]; champs: Map<number, 'slidenum' | 'date' | 'pied' | 'entete' | 'dateLibre'>; liens: { de: number; à: number; lien: string }[]; style9: ReturnType<typeof lireStyle9> }
 interface Pied { date?: 'auto' | string; texte?: string; numéro: boolean; date0: boolean; texte0: boolean }
 interface MaîtrePpt extends MaîtreLu {
   couleurs: string[];
@@ -151,8 +152,9 @@ class LecteurPpt {
   niveau(sorte: number, n: number, m: MaîtrePpt | undefined = this.maître): Réglages {
     let r: Réglages = { ...this.ordinaires[0] };
     const appliquer = (liste: Réglages[] | undefined): void => { for (let i = 0; i <= n; i++) r = { ...r, ...liste?.[i] }; };
-    if (sorte === AUTRE || sorte === 3) { appliquer(this.ordinaires); return r; }
     const base = m?.parent ?? m;
+    // Le masque peut avoir son propre texte ordinaire ; sinon, c'est celui du document.
+    if (sorte === AUTRE || sorte === 3) { appliquer(this.ordinaires); appliquer(base?.styles.get(AUTRE)); return r; }
     const parent = PARENTE[sorte];
     if (parent !== undefined) appliquer(base?.styles.get(parent));
     appliquer(base?.styles.get(sorte));
@@ -230,9 +232,10 @@ class LecteurPpt {
         const j = champ ? i + 1 : Math.min(...bornes);
         const r = t.lettres[il]?.r ?? {};
         const lien = t.liens.find((l) => i >= l.de && i < l.à)?.lien;
-        let text = texte.slice(i, j).replace(/\u000b/g, '\n').replace(/[\u0000-\u0008\u000c-\u001f]/g, '');
-        if (r.policeDeSigne !== undefined && /[\uf000-\uf0ff]/.test(text)) text = [...text].map((c) => { const code = c.charCodeAt(0); return code >= 0xf000 && code <= 0xf0ff ? enStyle({ puce: true, aPolice: true, policeDePuce: r.policeDeSigne, signe: code }, (x) => (x === undefined ? undefined : this.polices[x]), () => undefined).bullet?.char ?? c : c; }).join('');
-        const run: Run = sansVide({ text, ...lettres(r), link: lien });
+        const text = texte.slice(i, j).replace(/\u000b/g, '\n').replace(/[\u0000-\u0008\u000c-\u001f]/g, '');
+        const signes = this.polices[r.policeDeSigne ?? -1];
+        const écrit = signesLisibles(text, this.polices[r.police ?? premier.police ?? base.police ?? -1], signes);
+        const run: Run = sansVide({ ...lettres(r), ...écrit, link: lien });
         if (lien) { if (run.color === undefined || run.color === hérité.color) delete run.color; delete run.underline; }
         if (champ === 'slidenum' || champ === 'date') { run.text = ''; run.field = champ; }
         else if (champ) { const d = this.pied?.date; if (champ === 'dateLibre' && d === 'auto') { run.text = ''; run.field = 'date'; } else run.text = champ === 'pied' ? (this.pied?.texte ?? '') : champ === 'dateLibre' ? (d ?? '') : ''; }
@@ -363,7 +366,9 @@ class LecteurPpt {
     const rot = ((fixe(p.get(P.rotation)?.v ?? 0) % 360) + 360) % 360;
     const couché = (rot >= 45 && rot < 135) || (rot >= 225 && rot < 315);
     const [w, h] = couché ? [b.h, b.w] : [b.w, b.h];
-    return sansVide({ x: r2(b.x + (b.w - w) / 2), y: r2(b.y + (b.h - h) / 2), w: r2(w), h: r2(h), rot: rot ? r2(rot) : undefined, flipH: drapeaux & 0x40 ? true : undefined, flipV: drapeaux & 0x80 ? true : undefined });
+    // Ici le retournement vient après la rotation ; chez nous, avant : le sens s'inverse.
+    const sens = !(drapeaux & 0x40) !== !(drapeaux & 0x80) ? (360 - rot) % 360 : rot;
+    return sansVide({ x: r2(b.x + (b.w - w) / 2), y: r2(b.y + (b.h - h) / 2), w: r2(w), h: r2(h), rot: sens ? r2(sens) : undefined, flipH: drapeaux & 0x40 ? true : undefined, flipV: drapeaux & 0x80 ? true : undefined });
   }
 
   private groupe(g: Bloc, repère: Repère, contexte: ContexteDeForme, profondeur: number): SlideObject | null {
@@ -447,7 +452,7 @@ class LecteurPpt {
 
     // ----- Une forme ordinaire
     const nom = nomDeForme(genre) ?? 'rect';
-    const libre = genre === 0 || p.has(P.points) ? lireTracéBinaire(p, Math.max(0.5, pose.w), Math.max(0.5, pose.h)) : undefined;
+    const libre = genre === 0 || p.has(P.points) ? lireTracéBinaire(p, Math.max(0.5, pose.w), Math.max(0.5, pose.h), genre) : undefined;
     const shape = formeConnue(nom) ? nom : 'rect';
     const adj = Array.from({ length: 8 }, (_, i) => { const v = p.get(P.réglage + i)?.v; return v === undefined ? undefined : v | 0; });
     const trait = estLigne(shape) && !libre;
@@ -474,8 +479,10 @@ class LecteurPpt {
       if (son && son.length <= MEDIA_MAX_BYTES) return { ...base, type: 'media', kind: 'audio', src: bytesToDataUrl(son, 'audio/wav'), title: base.name ?? 'Son', w: Math.max(base.w, 40), h: Math.max(base.h, 40) } as SlideObject;
     }
     if (objet) noter(this.pertes, objet.type === B.contrôle ? 'controle' : objet.type === B.ole || objet.type === B.objetLié ? 'objet' : 'média');
-    const src = this.image(n);
-    if (!src) return genre === 75 || objet ? null : null;
+    const lue = this.image(n);
+    if (!lue) return null;
+    const perdue = p.get(P.transparente)?.v;
+    const src = perdue === undefined || perdue >>> 24 ? lue : couleurTransparente(lue, this.hex(perdue));
     const rogner = [P.rognerG, P.rognerH, P.rognerD, P.rognerB].map((k) => Math.round(fixe(p.get(k)?.v ?? 0) * 1e5) / 1e5) as [number, number, number, number];
     const [contraste, lumière] = [p.get(P.contraste)?.v, p.get(P.luminosité)?.v];
     // Le contraste est un facteur (65536 = inchangé), la luminosité une part de 32768.

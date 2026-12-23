@@ -174,7 +174,7 @@ class RédacteurOdp {
   propriétésDeParagraphe(s: LevelStyle, taille: number, enListe: boolean): string {
     return `<style:paragraph-properties${attributs({
       'fo:margin-left': enCm(enListe ? 0 : (s.margin ?? 0)), 'fo:margin-right': '0cm', 'fo:text-indent': enCm(enListe ? 0 : Math.max(s.indent ?? 0, -(s.margin ?? 0))), 'fo:margin-top': pt(espaceEnPoints(s.before, taille)), 'fo:margin-bottom': pt(espaceEnPoints(s.after, taille)),
-      'fo:line-height': s.lineExact ? pt(s.lineExact) : `${Math.round((s.line ?? 1) * 100)}%`, 'fo:text-align': ALIGNEMENTS[s.align ?? 'left'], 'style:writing-mode': s.rtl ? 'rl-tb' : undefined,
+      'fo:line-height': s.lineExact ? pt(s.lineExact) : `${Math.round((s.line ?? 1) * 100)}%`, 'fo:text-align': ALIGNEMENTS[s.align ?? 'left'], 'style:writing-mode': s.rtl ? 'rl-tb' : undefined, 'style:tab-stop-distance': s.tab ? enCm(s.tab) : undefined,
     })}/>`;
   }
 
@@ -201,7 +201,7 @@ class RédacteurOdp {
   private morceaux(p: Paragraph, base: LevelStyle, f: Feuille): string {
     return p.runs.map((r) => {
       const { text, field, ...propre } = r;
-      const { align: _a, bullet: _b, margin: _m, indent: _i, line: _l, lineExact: _x, before: _v, after: _p, rtl: _r, ...hérité } = base;
+      const { align: _a, bullet: _b, margin: _m, indent: _i, line: _l, lineExact: _x, before: _v, after: _p, rtl: _r, tab: _t, ...hérité } = base;
       const style = f.styles.nom('text', 'T', this.propriétésDeTexte({ ...hérité, ...(r.link && !r.color ? { color: 'hlink' } : {}), ...propre }));
       const brut = échapper(text).replace(/ {2,}/g, (m) => ` <text:s text:c="${m.length - 1}"/>`).replace(/^ /, '<text:s/>').replaceAll('\t', '<text:tab/>').replaceAll('\n', '<text:line-break/>');
       const dedans = field === 'slidenum' ? '<text:page-number>&lt;numéro&gt;</text:page-number>' : field === 'date' ? `<text:date text:date-value="${new Date().toISOString().slice(0, 10)}">${dateDuJour()}</text:date>` : brut;

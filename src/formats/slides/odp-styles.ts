@@ -277,7 +277,7 @@ export class Styles {
     const [margin, indent] = [enPixels(p['margin-left']) ?? 0, enPixels(p['text-indent']) ?? 0];
     return sansVide<LevelStyle>({
       align: { left: 'left', start: 'left', center: 'center', right: 'right', end: 'right', justify: 'justify' }[p['text-align'] ?? 'left'] as LevelStyle['align'] ?? 'left', margin: arrondi(margin, 10), indent: arrondi(indent, 10),
-      before: arrondi(enPoints(p['margin-top']) ?? 0, 10), after: arrondi(enPoints(p['margin-bottom']) ?? 0, 10), line: (pourcent(ligne) ?? 100) / 100, lineExact: enPoints(ligne) ?? enPoints(p['line-height-at-least']), rtl: /^rl/.test(p['writing-mode'] ?? '') || undefined,
+      before: arrondi(enPoints(p['margin-top']) ?? 0, 10), after: arrondi(enPoints(p['margin-bottom']) ?? 0, 10), line: (pourcent(ligne) ?? 100) / 100, lineExact: enPoints(ligne) ?? enPoints(p['line-height-at-least']), rtl: /^rl/.test(p['writing-mode'] ?? '') || undefined, tab: écartDeTabulation(p['tab-stop-distance']),
     });
   }
 
@@ -309,12 +309,16 @@ export class Styles {
   }
 }
 
+const écartDeTabulation = (v: string | undefined): number | undefined => { const t = enPixels(v) ?? 0; return t < 4 || Math.abs(t - 96) < 0.5 || Math.abs(t - 47.24) < 0.5 ? undefined : arrondi(t, 10); };
+
 /** Les puces des polices de symboles, en caractères que toutes les polices ont. */
 export function puceLisible(car: string, police = ''): string {
   const c = car.codePointAt(0) ?? 0;
+  if (DINGBATS.test(police)) { const d = c & 0xff; return d > 0x20 && d < 0x7f ? (d === 0x6c ? '●' : d === 0x6e ? '■' : d === 0x73 ? '▲' : d === 0x74 ? '▼' : d === 0x75 ? '◆' : String.fromCharCode(0x2700 + d - 0x20)) : [...car][0] === '•' ? '•' : c >= 0xa1 && c <= 0xff ? String.fromCharCode(0x2760 + d - 0xa0) : '•'; }
   if (c < 0xe000 || c > 0xf8ff) return /wingding/i.test(police) && c < 0x100 ? (WINGDINGS[c] ?? '•') : /symbol$/i.test(police) && !/open/i.test(police) && c === 0xb7 ? '•' : [...car][0] ?? '';
   return (c >= 0xf000 ? WINGDINGS[c - 0xf000] : ({ 0xe00a: '▪', 0xe00c: '▶', 0xe006: '➔' } as Record<number, string>)[c]) ?? '•';
 }
+const DINGBATS = /dingbats|monotype sorts/i;
 const WINGDINGS: Record<number, string> = { 0x6c: '●', 0x6d: '❍', 0x6e: '■', 0x6f: '□', 0x71: '❑', 0x74: '◆', 0x75: '◆', 0x76: '❖', 0x77: '◆', 0x9f: '•', 0xa7: '▪', 0xa8: '◻', 0xb7: '•', 0xd8: '➢', 0xe0: '→', 0xe8: '➔', 0xf0: '⇨', 0xfb: '✗', 0xfc: '✓', 0xfe: '☑', 0x2d: '–' };
 
 /** Les couleurs du thème écrites par LibreOffice dans une page maîtresse. */
