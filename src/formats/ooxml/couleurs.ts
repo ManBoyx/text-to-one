@@ -33,7 +33,7 @@ export function lireThème(racine: Element | null): ThèmeOffice {
   return { couleurs, policeTitres: police('majorFont'), policeTexte: police('minorFont') };
 }
 
-function versTsl([r, g, b]: Rgb): [number, number, number] {
+export function versTsl([r, g, b]: Rgb): [number, number, number] {
   const [x, y, z] = [r / 255, g / 255, b / 255];
   const max = Math.max(x, y, z);
   const min = Math.min(x, y, z);
@@ -44,7 +44,7 @@ function versTsl([r, g, b]: Rgb): [number, number, number] {
   const t = max === x ? (y - z) / d + (y < z ? 6 : 0) : max === y ? (z - x) / d + 2 : (x - y) / d + 4;
   return [t / 6, s, l];
 }
-function depuisTsl([t, s, l]: [number, number, number]): Rgb {
+export function depuisTsl([t, s, l]: [number, number, number]): Rgb {
   if (!s) return [l * 255, l * 255, l * 255];
   const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
   const p = 2 * l - q;
