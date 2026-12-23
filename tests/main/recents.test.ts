@@ -17,18 +17,19 @@ function mémoire(initial: string | null = null): RecentsStorage & { contenu: st
 
 describe('documents récents', () => {
   it('met le plus récent en premier, sans doublon', async () => {
-    const magasin = new RecentsStore(mémoire());
+    let heure = 100;
+    const magasin = new RecentsStore(mémoire(), 30, () => heure++);
     await magasin.add('/a.tto', 'a.tto');
     await magasin.add('/b.tto', 'b.tto');
     await magasin.add('/a.tto', 'a.tto');
-    expect(magasin.entries()).toEqual([{ path: '/a.tto', name: 'a.tto' }, { path: '/b.tto', name: 'b.tto' }]);
+    expect(magasin.entries()).toEqual([{ path: '/a.tto', name: 'a.tto', date: 102 }, { path: '/b.tto', name: 'b.tto', date: 101 }]);
   });
 
-  it('garde au plus dix documents', async () => {
+  it('garde au plus trente documents', async () => {
     const magasin = new RecentsStore(mémoire());
-    for (let i = 0; i < 15; i++) await magasin.add(`/d${i}.tto`, `d${i}.tto`);
-    expect(magasin.entries()).toHaveLength(10);
-    expect(magasin.entries()[0].path).toBe('/d14.tto');
+    for (let i = 0; i < 35; i++) await magasin.add(`/d${i}.tto`, `d${i}.tto`);
+    expect(magasin.entries()).toHaveLength(30);
+    expect(magasin.entries()[0].path).toBe('/d34.tto');
   });
 
   it('se souvient après un redémarrage', async () => {
@@ -70,8 +71,8 @@ describe('documents récents', () => {
       const chemin = join(dossier, 'recents.json');
       const stockage = fileStorage(chemin);
       expect(await stockage.read()).toBeNull();
-      await new RecentsStore(stockage).add('/a.tto', 'a.tto');
-      expect(JSON.parse(readFileSync(chemin, 'utf8'))).toEqual([{ path: '/a.tto', name: 'a.tto' }]);
+      await new RecentsStore(stockage, 30, () => 7).add('/a.tto', 'a.tto');
+      expect(JSON.parse(readFileSync(chemin, 'utf8'))).toEqual([{ path: '/a.tto', name: 'a.tto', date: 7 }]);
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }

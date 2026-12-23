@@ -9,6 +9,7 @@ import { RecentsStore, fileStorage } from './recents';
 import { RecoveryStore } from './recovery';
 import { vérifierMisesÀJour, type DépendancesMisesÀJour } from './update-flow';
 import { StockageMisesÀJour } from './update-settings';
+import { VersionStore } from './versions';
 import { appliquerMenu, créerFenêtre, définirFournisseurDeMenu, envoyerAction, fenêtreCible, initialiserFenêtres, ouvrirDemande, toutesLesFenêtres } from './windows';
 
 const URL_DÉPÔT = 'https://github.com/ManBoyx/text-to-one';
@@ -17,7 +18,7 @@ const URL_DÉPÔT = 'https://github.com/ManBoyx/text-to-one';
 if (process.env.TTO_USER_DATA) app.setPath('userData', process.env.TTO_USER_DATA);
 app.setAppUserModelId('io.github.manboyx.texttoone');
 
-/** Les fichiers .tto et .docx donnés en argument (double-clic dans l'explorateur). */
+/** Les documents donnés en argument (double-clic dans l'explorateur). */
 async function cheminsDocuments(argv: string[]): Promise<string[]> {
   const motif = new RegExp(`\\.(${OPENABLE_EXTENSIONS.join('|')})$`, 'i');
   const candidats = argv.slice(process.defaultApp ? 2 : 1).filter((a) => !a.startsWith('-') && motif.test(a));
@@ -79,7 +80,19 @@ async function démarrer(): Promise<void> {
     Menu.setApplicationMenu(fabriquerMenu('text'));
     for (const info of toutesLesFenêtres()) appliquerMenu(info);
   };
-  const contexte: ContexteIpc = { recents, recovery, reconstruireMenu };
+  const contexte: ContexteIpc = {
+    recents,
+    recovery,
+    reconstruireMenu,
+    versions: new VersionStore(join(données, 'versions')),
+    demander: (demande, fenêtre) => {
+      if (demande.type === 'new') ouvrirDemande(demande, fenêtre);
+      else if (demande.type === 'open') void ouvrirDepuisBoîte(fenêtre);
+      else if (demande.type === 'recent') void ouvrirChemin(demande.path);
+      else if (demande.type === 'about') void afficherÀPropos();
+      else void vérifierMisesÀJour(dépendancesMisesÀJour(), true);
+    },
+  };
 
   async function ouvrirChemin(chemin: string): Promise<void> {
     const résultat = await lireDocument(chemin, contexte);
@@ -87,8 +100,7 @@ async function démarrer(): Promise<void> {
     else if (résultat.status === 'error') void dialog.showMessageBox({ type: 'error', title: fr.app, message: 'Impossible d’ouvrir ce document.', detail: résultat.message });
   }
 
-  async function ouvrirDepuisBoîte(): Promise<void> {
-    const cible = fenêtreCible();
+  async function ouvrirDepuisBoîte(cible: BrowserWindow | null = fenêtreCible()): Promise<void> {
     const résultat = await boîteOuvrir(cible, contexte);
     if (résultat.status === 'opened') ouvrirDemande({ type: 'file', file: résultat.file }, cible);
     else if (résultat.status === 'error') void dialog.showMessageBox({ type: 'error', title: fr.app, message: 'Impossible d’ouvrir ce document.', detail: résultat.message });

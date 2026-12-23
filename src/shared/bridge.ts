@@ -1,4 +1,4 @@
-import type { AppKind, SaveKind } from './kinds';
+import { isSaveKind, type AppKind, type SaveKind } from './kinds';
 import { THEME_IDS, type ThemeId } from './themes';
 
 export interface OpenedFile {
@@ -28,7 +28,32 @@ export type SaveOutcome =
 export interface RecentEntry {
   path: string;
   name: string;
+  /** Quand le document a été ouvert ou enregistré pour la dernière fois (millisecondes) ; absent des anciennes listes. */
+  date?: number;
 }
+
+export interface PickRequest {
+  suggestedName: string;
+  /** Les types proposés dans la boîte ; le premier est celui par défaut. */
+  kinds: SaveKind[];
+}
+
+export type PickOutcome = { status: 'picked'; path: string; name: string; kind: SaveKind } | { status: 'cancelled' } | { status: 'error'; message: string };
+
+/** Une version précédente d'un document, gardée automatiquement avant chaque enregistrement. */
+export interface VersionEntry {
+  id: string;
+  date: number;
+  size: number;
+}
+
+/** Ce que la fenêtre peut demander au processus principal comme le feraient les menus (dans une nouvelle fenêtre s'il le faut). */
+export type WindowRequest =
+  | { type: 'new'; app: AppKind; template?: string }
+  | { type: 'open' }
+  | { type: 'recent'; path: string }
+  | { type: 'about' }
+  | { type: 'updates' };
 
 /** Ce que la fenêtre dit d'elle-même au processus principal : titre, fermeture, récupération. */
 export interface WindowState {
@@ -42,7 +67,7 @@ export interface WindowState {
 
 /** Ce que le processus principal demande d'afficher dans une fenêtre. */
 export type InitialRequest =
-  | { type: 'new'; app?: AppKind }
+  | { type: 'new'; app?: AppKind; template?: string }
   | { type: 'file'; file: OpenedFile }
   | { type: 'recovered'; id: string; name: string; app?: AppKind; bytes: Uint8Array };
 
@@ -68,10 +93,19 @@ export const MENU_ACTIONS = [
 export type ThemeAction = `view:theme-${ThemeId}`;
 const ACTIONS_THÈME = new Set<string>(THEME_IDS.map((id) => `view:theme-${id}`));
 
-export type MenuAction = (typeof MENU_ACTIONS)[number] | ThemeAction;
+/** Exporter dans un type donné : « file:export-odt », « file:export-xls »… */
+export type ExportAction = `file:export-${SaveKind}`;
+
+export type MenuAction = (typeof MENU_ACTIONS)[number] | ThemeAction | ExportAction;
+
+/** Le type demandé par une action d'export ; null pour toute autre action (dont le PDF, qui passe par l'impression). */
+export function kindDExport(action: MenuAction): SaveKind | null {
+  const kind = /^file:export-([a-z]+)$/.exec(action)?.[1];
+  return isSaveKind(kind) ? kind : null;
+}
 
 export function isMenuAction(valeur: unknown): valeur is MenuAction {
-  return typeof valeur === 'string' && ((MENU_ACTIONS as readonly string[]).includes(valeur) || ACTIONS_THÈME.has(valeur));
+  return typeof valeur === 'string' && ((MENU_ACTIONS as readonly string[]).includes(valeur) || ACTIONS_THÈME.has(valeur) || kindDExport(valeur as MenuAction) !== null);
 }
 
 /** Le pont préchargé : tout ce que l'interface peut demander au processus principal, rien d'autre. */
@@ -79,7 +113,19 @@ export interface Bridge {
   init(): Promise<InitialRequest | null>;
   openDialog(): Promise<OpenOutcome>;
   readRecent(path: string): Promise<OpenOutcome>;
+  forgetRecent(path: string): Promise<void>;
+  /** Nouveau document, ouverture, à propos… : mêmes effets que les menus. */
+  request(demande: WindowRequest): void;
+  /** Demande où enregistrer et dans quel format, et donne à la fenêtre le droit d'écrire à cet endroit. */
+  pickSavePath(request: PickRequest): Promise<PickOutcome>;
   save(request: SaveRequest): Promise<SaveOutcome>;
+  /** Renomme le fichier du document sur le disque (même dossier, même extension). */
+  rename(path: string, name: string): Promise<SaveOutcome>;
+  /** Montre le fichier dans l'explorateur du système. */
+  reveal(path: string): void;
+  /** Les versions précédentes du document, la plus récente d'abord. */
+  listVersions(path: string): Promise<VersionEntry[]>;
+  readVersion(path: string, id: string): Promise<OpenOutcome>;
   exportPdf(suggestedName: string): Promise<SaveOutcome>;
   /** Ouvre la boîte d'impression du système pour la fenêtre. */
   print(): void;

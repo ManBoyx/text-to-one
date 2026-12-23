@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { envoyerMenu, installerFauxPont } from './fake-bridge';
+import { envoyerMenu, installerFauxPont, cliquer } from './fake-bridge';
 
 async function ouvrir(page: Page) {
   await installerFauxPont(page, { init: { type: 'new' } });
@@ -13,7 +13,7 @@ test.describe('fonctions en plus du texte', () => {
     await ouvrir(page);
     const zone = page.locator('.ProseMirror');
     await zone.click();
-    await page.locator('[data-action="insert:date"]').click();
+    await cliquer(page, '[data-action="insert:date"]');
     await expect(zone).toContainText('26 septembre 2026');
     await page.keyboard.type(' et ');
     await envoyerMenu(page, 'insert:date');
@@ -32,7 +32,7 @@ test.describe('fonctions en plus du texte', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.type('# Conclusion');
     await page.keyboard.press('Enter');
-    await page.locator('[data-action="insert:toc"]').click();
+    await cliquer(page, '[data-action="insert:toc"]');
     await expect(zone.locator('strong', { hasText: 'Sommaire' })).toHaveCount(1);
     await expect(zone.locator('ul > li')).toHaveCount(3);
     await expect(zone.locator('ul ul > li')).toHaveText('Contexte');
@@ -43,7 +43,7 @@ test.describe('fonctions en plus du texte', () => {
     await ouvrir(page);
     await page.locator('.ProseMirror').click();
     await page.keyboard.type('Juste du texte');
-    await page.locator('[data-action="insert:toc"]').click();
+    await cliquer(page, '[data-action="insert:toc"]');
     await expect(page.locator('.toast-info')).toContainText('Aucun titre');
     await expect(page.locator('.ProseMirror ul')).toHaveCount(0);
   });

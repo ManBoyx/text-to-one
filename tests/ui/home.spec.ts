@@ -11,7 +11,7 @@ test.describe('écran d\'accueil', () => {
     await expect(page.locator('.card')).toHaveCount(3);
     await expect(page.locator('.card-active')).toHaveCount(3);
     await expect(page.locator('.card-soon')).toHaveCount(0);
-    const titres = await page.locator('.card-title').allTextContents();
+    const titres = await page.locator('.card .card-title').allTextContents();
     expect(titres).toEqual(['Texte', 'Tableur', 'Présentations']);
     await expect(page.locator('.home-tagline')).toContainText('texte, tableur et présentations');
   });
@@ -32,6 +32,14 @@ test.describe('écran d\'accueil', () => {
     await expect(page.locator('.toolbar')).toBeVisible();
     await expect(page.locator('.ProseMirror')).toBeFocused();
     await expect(page.locator('.statusbar')).toContainText('0 mot');
+  });
+
+  test("propose des modèles et ouvre celui qu'on choisit", async ({ page }) => {
+    await expect(page.locator('.modele').first()).toBeVisible();
+    await page.locator('.home-filtre', { hasText: 'Tableur' }).click();
+    await page.locator('.modele', { hasText: 'Budget du mois' }).click();
+    await expect(page.locator('.sheet-app')).toHaveAttribute('data-dirty', 'false');
+    await expect(page.locator('.sg-cell[data-r="0"][data-c="0"]')).toHaveText('Poste');
   });
 
   test('sans document récent, le dit', async ({ page }) => {

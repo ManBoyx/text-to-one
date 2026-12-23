@@ -19,7 +19,8 @@ export class RecentsStore {
 
   constructor(
     private readonly stockage: RecentsStorage,
-    private readonly max = 10,
+    private readonly max = 30,
+    private readonly maintenant: () => number = Date.now,
   ) {}
 
   async load(): Promise<void> {
@@ -41,7 +42,7 @@ export class RecentsStore {
   }
 
   async add(chemin: string, nom: string): Promise<void> {
-    this.liste = [{ path: chemin, name: nom }, ...this.liste.filter((e) => e.path !== chemin)].slice(0, this.max);
+    this.liste = [{ path: chemin, name: nom, date: this.maintenant() }, ...this.liste.filter((e) => e.path !== chemin)].slice(0, this.max);
     await this.enregistrer();
   }
 

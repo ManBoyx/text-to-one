@@ -1,46 +1,20 @@
-import {
-  AlignCenter,
-  AlignLeft,
-  AlignRight,
-  Baseline,
-  BringToFront,
-  Bold,
-  Circle,
-  Copy,
-  CopyPlus,
-  Film,
-  Image as IcôneImage,
-  Italic,
-  Layers,
-  MoveDown,
-  MoveUp,
-  PaintBucket,
-  Play,
-  Plus,
-  Redo2,
-  SendToBack,
-  Square,
-  Trash2,
-  Type,
-  Underline,
-  Undo2,
-} from 'lucide';
 import { slidesCodec } from '../../formats/slides';
 import { Historique, aDuTexte, cloner, forme, nouvelleDiapo, présentationParDéfaut, zoneDeTexte, SLIDE_H, SLIDE_W, type Layout, type SlidesDoc, type TextStyle } from '../../formats/slides/model';
-import type { Bridge, MenuAction, OpenedFile } from '../../shared/bridge';
+import { kindDExport, type Bridge, type MenuAction, type OpenedFile } from '../../shared/bridge';
+import type { Modèle } from '../../modeles';
 import type { AppSession } from '../app-session';
 import { choisirMédia } from '../ui/media-picker';
 import { DocumentController, type Notice } from '../document-controller';
 import { IMAGE_MAX_BYTES, lireEnAdresse } from '../editor/create-editor';
 import { fr } from '../fr';
-import { créerBoutonCouleur } from '../ui/color-button';
-import { el, icône } from '../ui/dom';
+import { créerCadre, type Cadre } from '../ui/cadre';
+import { confirmerFormat } from '../ui/confirmer-format';
+import { el } from '../ui/dom';
 import { showNotice } from '../ui/toast';
 import { miniature, rendreDiapo } from './render';
+import { ongletsPrésentation } from './ruban-presentations';
 import { Scène } from './scene';
 
-type Icône = Parameters<typeof icône>[0];
-const TAILLES = [12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96];
 const LARGEUR_MINIATURE = 168;
 
 export interface SessionPrésentation extends AppSession {
@@ -87,7 +61,8 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
   const notify = (notice: Notice) => showNotice(notice);
   const racine = el('div', 'slides-app');
   const impression = el('div', 'print-slides');
-  const àActualiser: Array<() => void> = [];
+  let cadre: Cadre | null = null;
+  let disposition: Layout = 'content';
   let doc: SlidesDoc = présentationParDéfaut();
   let courante = 0;
   const historique = new Historique<SlidesDoc>(doc);
@@ -104,10 +79,12 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
       rafraîchir();
     },
     notify,
+    confirmerFormat,
     newId: options.id ? () => options.id as string : undefined,
     onState: (état) => {
       racine.dataset.dirty = String(état.dirty);
       racine.dataset.name = état.name;
+      cadre?.montrer(état);
     },
   });
 
@@ -167,41 +144,8 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
     contrôleur.markDirty();
   };
 
-  // ----- Barre d'outils
-  const barre = el('div', 'toolbar');
-  barre.setAttribute('role', 'toolbar');
-  barre.setAttribute('aria-label', fr.slides.label);
-  const groupe = (): HTMLElement => {
-    const g = el('div', 'tb-group');
-    barre.append(g);
-    return g;
-  };
-  const bouton = (parent: HTMLElement, action: MenuAction, icon: Icône, titre: string, actif?: () => boolean, actifSi?: () => boolean): HTMLButtonElement => {
-    const b = el('button', 'tb-btn');
-    b.type = 'button';
-    b.title = titre;
-    b.setAttribute('aria-label', titre);
-    b.dataset.action = action;
-    b.append(icône(icon));
-    b.addEventListener('mousedown', (e) => e.preventDefault());
-    b.addEventListener('click', () => void gérerMenu(action));
-    àActualiser.push(() => {
-      if (actif) {
-        const état = actif();
-        b.classList.toggle('is-active', état);
-        b.setAttribute('aria-pressed', String(état));
-      }
-      if (actifSi) b.disabled = !actifSi();
-    });
-    parent.append(b);
-    return b;
-  };
+  // ----- En-tête et ruban
   const objet = () => scène.objetSélectionné();
-  const avecTexte = () => {
-    const o = objet();
-    return !!o && aDuTexte(o);
-  };
-  const avecFormeSeulement = () => objet()?.type === 'shape';
   const style = (): TextStyle | null => {
     const o = objet();
     return o && aDuTexte(o) ? o.style : null;
@@ -210,132 +154,43 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
     scène.modifier((o) => {
       if (aDuTexte(o)) Object.assign(o.style, patch);
     });
-
-  const g1 = groupe();
-  bouton(g1, 'edit:undo', Undo2, fr.slides.toolbar.undo, undefined, () => historique.canUndo());
-  bouton(g1, 'edit:redo', Redo2, fr.slides.toolbar.redo, undefined, () => historique.canRedo());
-
-  const g2 = groupe();
-  bouton(g2, 'slides:new-slide', Plus, fr.slides.toolbar.newSlide);
-  const miseEnPage = el('select', 'tb-select sl-layout');
-  miseEnPage.title = fr.slides.toolbar.layout;
-  miseEnPage.setAttribute('aria-label', fr.slides.toolbar.layout);
-  for (const [valeur, libellé] of [['content', fr.slides.toolbar.layoutContent], ['title', fr.slides.toolbar.layoutTitle], ['blank', fr.slides.toolbar.layoutBlank]]) {
-    const option = el('option', undefined, libellé);
-    option.value = valeur;
-    miseEnPage.append(option);
-  }
-  g2.append(miseEnPage);
-  bouton(g2, 'slides:duplicate-slide', CopyPlus, fr.slides.toolbar.duplicateSlide);
-  bouton(g2, 'slides:delete-slide', Trash2, fr.slides.toolbar.deleteSlide);
-  bouton(g2, 'slides:move-up', MoveUp, fr.slides.toolbar.moveUp, undefined, () => courante > 0);
-  bouton(g2, 'slides:move-down', MoveDown, fr.slides.toolbar.moveDown, undefined, () => courante < doc.slides.length - 1);
-
-  const g3 = groupe();
-  bouton(g3, 'slides:insert-text', Type, fr.slides.toolbar.insertText);
-  bouton(g3, 'slides:insert-rect', Square, fr.slides.toolbar.insertRect);
-  bouton(g3, 'slides:insert-ellipse', Circle, fr.slides.toolbar.insertEllipse);
-  bouton(g3, 'slides:insert-image', IcôneImage, fr.slides.toolbar.insertImage);
-  bouton(g3, 'slides:insert-media', Film, fr.slides.toolbar.insertMedia);
-
-  const g4 = groupe();
-  const taille = el('select', 'tb-select sl-size');
-  taille.title = fr.slides.toolbar.size;
-  taille.setAttribute('aria-label', fr.slides.toolbar.size);
-  for (const t of TAILLES) {
-    const option = el('option', undefined, String(t));
-    option.value = String(t);
-    taille.append(option);
-  }
-  taille.addEventListener('change', () => {
-    styliser({ size: Number(taille.value) });
-    scène.element.focus();
-  });
-  àActualiser.push(() => {
-    const s = style();
-    taille.disabled = !s;
-    if (s && ![...taille.options].some((o) => o.value === String(s.size))) {
-      const option = el('option', undefined, String(s.size));
-      option.value = String(s.size);
-      taille.append(option);
-    }
-    taille.value = String(s?.size ?? 28);
-  });
-  g4.append(taille);
-  bouton(g4, 'format:bold', Bold, fr.slides.toolbar.bold, () => !!style()?.bold, avecTexte);
-  bouton(g4, 'format:italic', Italic, fr.slides.toolbar.italic, () => !!style()?.italic, avecTexte);
-  const souligné = el('button', 'tb-btn');
-  souligné.type = 'button';
-  souligné.title = fr.slides.toolbar.underline;
-  souligné.setAttribute('aria-label', fr.slides.toolbar.underline);
-  souligné.dataset.action = 'format:underline';
-  souligné.append(icône(Underline));
-  souligné.addEventListener('mousedown', (e) => e.preventDefault());
-  souligné.addEventListener('click', () => styliser({ underline: !style()?.underline }));
-  àActualiser.push(() => {
-    souligné.disabled = !avecTexte();
-    souligné.classList.toggle('is-active', !!style()?.underline);
-  });
-  g4.append(souligné);
-  bouton(g4, 'format:align-left', AlignLeft, fr.slides.toolbar.alignLeft, () => style()?.align === 'left', avecTexte);
-  bouton(g4, 'format:align-center', AlignCenter, fr.slides.toolbar.alignCenter, () => style()?.align === 'center', avecTexte);
-  bouton(g4, 'format:align-right', AlignRight, fr.slides.toolbar.alignRight, () => style()?.align === 'right', avecTexte);
-
-  const g5 = groupe();
-  const couleurs: { icône: Icône; titre: string; classe: string; lire: () => string | null; écrire: (c: string | null) => void }[] = [
-    { icône: Baseline, titre: fr.slides.toolbar.textColor, classe: 'tb-text-color', lire: () => style()?.color ?? null, écrire: (c) => c && styliser({ color: c }) },
-    {
-      icône: PaintBucket,
-      titre: fr.slides.toolbar.fillColor,
-      classe: 'tb-fill-color',
-      lire: () => {
-        const o = objet();
-        return o?.type === 'shape' ? o.fill : null;
+  const barre = créerCadre({
+    app: 'slides',
+    bridge,
+    hôte,
+    contrôleur,
+    étiquette: fr.slides.label,
+    onglets: ongletsPrésentation({
+      objet,
+      styliser(patch) {
+        styliser(patch);
+        scène.element.focus();
       },
-      écrire: (c) => scène.modifier((o) => o.type === 'shape' && (o.fill = c)),
-    },
-    {
-      icône: Square,
-      titre: fr.slides.toolbar.strokeColor,
-      classe: 'tb-stroke-color',
-      lire: () => {
-        const o = objet();
-        return o?.type === 'shape' ? o.stroke : null;
-      },
-      écrire: (c) => scène.modifier((o) => o.type === 'shape' && ((o.stroke = c), (o.strokeWidth = o.strokeWidth || 2))),
-    },
-    {
-      icône: Layers,
-      titre: fr.slides.toolbar.background,
-      classe: 'tb-background',
-      lire: () => diapo().background,
-      écrire: (c) => {
-        diapo().background = c ?? '#ffffff';
+      modifier: (f) => scène.modifier(f),
+      fond: () => diapo().background,
+      changerFond(couleur) {
+        diapo().background = couleur;
         scène.dessiner();
         valider();
       },
-    },
-  ];
-  for (const c of couleurs) {
-    const b = créerBoutonCouleur({ icône: c.icône, titre: c.titre, classe: c.classe, aucune: fr.slides.toolbar.noColor, autre: fr.slides.toolbar.otherColor, courante: c.lire, appliquer: c.écrire });
-    àActualiser.push(() => {
-      b.refresh();
-      if (c.classe === 'tb-text-color') b.element.disabled = !avecTexte();
-      if (c.classe === 'tb-fill-color' || c.classe === 'tb-stroke-color') b.element.disabled = !avecFormeSeulement();
-    });
-    g5.append(b.element);
-  }
-
-  const g6 = groupe();
-  bouton(g6, 'slides:bring-front', BringToFront, fr.slides.toolbar.bringFront, undefined, () => !!objet());
-  bouton(g6, 'slides:send-back', SendToBack, fr.slides.toolbar.sendBack, undefined, () => !!objet());
-  bouton(g6, 'slides:duplicate-object', Copy, fr.slides.toolbar.duplicateObject, undefined, () => !!objet());
-  bouton(g6, 'slides:delete-object', Trash2, fr.slides.toolbar.deleteObject, undefined, () => !!objet());
-  const g7 = groupe();
-  bouton(g7, 'slides:present', Play, fr.slides.toolbar.present);
+      disposition: () => disposition,
+      choisirDisposition: (l) => {
+        disposition = l;
+      },
+      rang: () => ({ courante, total: doc.slides.length }),
+      faire: (action) => void gérerMenu(action),
+    }),
+    annuler: { possible: () => historique.canUndo(), faire: () => void gérerMenu('edit:undo') },
+    rétablir: { possible: () => historique.canRedo(), faire: () => void gérerMenu('edit:redo') },
+    imprimer: () => void gérerMenu('file:print'),
+    exporterPdf: () => void gérerMenu('file:export-pdf'),
+    informations: () => [['Diapositives', String(doc.slides.length)]],
+    focaliser: () => scène.element.focus(),
+  });
+  cadre = barre;
 
   function actualiserOutils(): void {
-    for (const f of àActualiser) f();
+    cadre?.refresh();
     statut.textContent = fr.slides.status(courante + 1, doc.slides.length, diapo().objects.length);
   }
 
@@ -447,9 +302,7 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
       case 'file:save-as':
         await contrôleur.saveAs();
         break;
-      case 'file:export-pptx':
-        await contrôleur.exportAs('pptx');
-        break;
+      case 'file:print':
       case 'file:export-pdf': {
         // Chaque diapositive devient une page : le conteneur n'existe à l'écran que pour l'impression.
         impression.replaceChildren(
@@ -460,6 +313,10 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
           }),
         );
         await Promise.all([...impression.querySelectorAll('img')].map((image) => image.decode().catch(() => undefined)));
+        if (action === 'file:print') {
+          bridge.print();
+          break; // les pages restent en place : la boîte d'impression les lit après ce retour
+        }
         await contrôleur.exportPdf();
         impression.replaceChildren();
         break;
@@ -493,7 +350,7 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
         styliser({ align: 'right' });
         break;
       case 'slides:new-slide':
-        doc.slides.splice(courante + 1, 0, nouvelleDiapo(miseEnPage.value as Layout));
+        doc.slides.splice(courante + 1, 0, nouvelleDiapo(disposition));
         courante++;
         rafraîchir();
         valider();
@@ -550,6 +407,10 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
       case 'slides:present':
         présenter();
         break;
+      default: {
+        const kind = kindDExport(action);
+        if (kind) await contrôleur.exportAs(kind);
+      }
     }
   }
 
@@ -582,7 +443,7 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
 
   const principal = el('div', 'sl-main');
   principal.append(panneau, scène.element);
-  racine.append(barre, principal, barreÉtat);
+  racine.append(barre.element, principal, barreÉtat);
   hôte.append(racine, impression);
   rafraîchir();
   contrôleur.startAutosave();
@@ -591,7 +452,10 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
   return {
     controller: contrôleur,
     scène,
-    newDocument: () => scène.element.focus(),
+    newDocument(modèle?: Modèle) {
+      if (modèle) contrôleur.openTemplate(modèle);
+      scène.element.focus();
+    },
     async openFile(fichier: OpenedFile) {
       const ouvert = await contrôleur.open(fichier);
       scène.element.focus();
@@ -603,6 +467,9 @@ export function créerSessionPrésentation(hôte: HTMLElement, bridge: Bridge, o
       return ouvert;
     },
     handleMenu: gérerMenu,
-    dispose: () => contrôleur.dispose(),
+    dispose: () => {
+      barre.dispose();
+      contrôleur.dispose();
+    },
   };
 }

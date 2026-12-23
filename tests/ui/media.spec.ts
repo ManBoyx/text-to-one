@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { envoyerMenu, installerFauxPont } from './fake-bridge';
+import { envoyerMenu, installerFauxPont, cliquer } from './fake-bridge';
 
 /** Une seconde de son (WAV, 8 kHz) : le navigateur de test sait le lire sans codec supplémentaire. */
 function wav(secondes = 1): Buffer {
@@ -29,7 +29,7 @@ async function ouvrir(page: Page, app?: 'slides' | 'sheet') {
   await page.goto('/');
 }
 const choisir = async (page: Page, déclencheur: string, fichier: { name: string; mimeType: string; buffer: Buffer }) => {
-  const [sélecteur] = await Promise.all([page.waitForEvent('filechooser'), page.locator(déclencheur).click()]);
+  const [sélecteur] = await Promise.all([page.waitForEvent('filechooser'), cliquer(page, déclencheur)]);
   await sélecteur.setFiles(fichier);
 };
 /** La durée d'un lecteur : preuve que le fichier est lisible malgré la politique de sécurité de la page. */
@@ -132,7 +132,7 @@ test.describe('sons et vidéos : présentations', () => {
   test('en présentation : commandes natives ; un clic sur le lecteur ne change pas de diapositive', async ({ page }) => {
     await ouvrir(page, 'slides');
     await choisir(page, '[data-action="slides:insert-media"]', SON);
-    await page.locator('[data-action="slides:new-slide"]').click();
+    await cliquer(page, '[data-action="slides:new-slide"]');
     await page.locator('.thumb').first().click();
     await envoyerMenu(page, 'slides:present');
     const présent = page.locator('.present');
@@ -174,7 +174,7 @@ test.describe('sons et vidéos : tableur', () => {
     await ouvrir(page, 'sheet');
     await page.locator('.sg-cell[data-r="0"][data-c="0"]').click();
     await choisir(page, '[data-action="sheet:insert-media"]', SON);
-    await page.locator('[data-action="sheet:insert-media"]').click(); // la cellule a un son : ouvre le lecteur
+    await cliquer(page, '[data-action="sheet:insert-media"]'); // la cellule a un son : ouvre le lecteur
     await expect(page.locator('.sh-player')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('.sh-player')).toHaveCount(0);

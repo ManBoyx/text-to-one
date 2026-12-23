@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { packSheet } from '../../src/formats/sheet/tts';
 import { emptySheet } from '../../src/formats/sheet/model';
-import { envoyerMenu, installerFauxPont, journal, règler } from './fake-bridge';
+import { envoyerMenu, installerFauxPont, journal, règler, choisirDansListe, choisirCouleur, cliquer } from './fake-bridge';
 
 const cellule = (page: Page, r: number, c: number) => page.locator(`.sg-cell[data-r="${r}"][data-c="${c}"]`);
 
@@ -87,17 +87,15 @@ test.describe('tableur', () => {
     await page.keyboard.press('Control+b');
     await expect(cellule(page, 0, 0)).toHaveCSS('font-weight', '700');
     await expect(page.locator('[data-action="format:bold"]')).toHaveClass(/is-active/);
-    await page.locator('[data-action="format:italic"]').click();
+    await cliquer(page, '[data-action="format:italic"]');
     await expect(cellule(page, 0, 0)).toHaveCSS('font-style', 'italic');
-    await page.locator('[data-action="format:align-center"]').click();
+    await cliquer(page, '[data-action="format:align-center"]');
     await expect(cellule(page, 0, 0)).toHaveCSS('text-align', 'center');
-    await page.locator('.sh-format').selectOption('percent');
+    await choisirDansListe(page, '.sh-format', 'percent');
     await expect(cellule(page, 0, 0)).toHaveText('25,6 %');
-    await page.locator('.tb-fill-color').click();
-    await page.getByRole('button', { name: '#f59f00' }).click();
+    await choisirCouleur(page, '.tb-fill-color', '#f59f00');
     await expect(cellule(page, 0, 0)).toHaveCSS('background-color', 'rgb(245, 159, 0)');
-    await page.locator('.tb-text-color').click();
-    await page.getByRole('button', { name: '#e03131' }).click();
+    await choisirCouleur(page, '.tb-text-color', '#e03131');
     await expect(cellule(page, 0, 0)).toHaveCSS('color', 'rgb(224, 49, 49)');
     await page.keyboard.press('Control+b');
     await expect(cellule(page, 0, 0)).not.toHaveCSS('font-weight', '700');
@@ -141,13 +139,13 @@ test.describe('tableur', () => {
     await ouvrirTableur(page);
     await saisir(page, 0, 0, '1', '2', '=SOMME(A1:A2)');
     await cellule(page, 1, 0).click();
-    await page.locator('[data-action="sheet:insert-row"]').click();
+    await cliquer(page, '[data-action="sheet:insert-row"]');
     await expect(cellule(page, 3, 0)).toHaveText('3');
-    await page.locator('[data-action="sheet:insert-col"]').click();
+    await cliquer(page, '[data-action="sheet:insert-col"]');
     await expect(cellule(page, 3, 1)).toHaveText('3');
-    await page.locator('[data-action="sheet:delete-col"]').click();
+    await cliquer(page, '[data-action="sheet:delete-col"]');
     await expect(cellule(page, 3, 0)).toHaveText('3');
-    await page.locator('[data-action="sheet:delete-row"]').click();
+    await cliquer(page, '[data-action="sheet:delete-row"]');
     await expect(cellule(page, 2, 0)).toHaveText('3');
   });
 
@@ -161,7 +159,7 @@ test.describe('tableur', () => {
     await expect(cellule(page, 0, 0)).toHaveText('un');
     await page.keyboard.press('Control+y');
     await expect(cellule(page, 1, 0)).toHaveText('deux');
-    await page.locator('[data-action="edit:undo"]').click();
+    await cliquer(page, '[data-action="edit:undo"]');
     await expect(cellule(page, 1, 0)).toHaveText('');
     await expect(page.locator('[data-action="edit:redo"]')).toBeEnabled();
   });

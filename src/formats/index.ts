@@ -5,6 +5,7 @@ import { exportDocx } from './docx-export';
 import { importDocx } from './docx-import';
 import { FormatError } from './errors';
 import { toHtmlDocument, toMarkdown, toPlainText } from './export-text';
+import { importerTexteBrut } from './texte-brut';
 import { packTto, unpackTto } from './tto';
 
 export { FormatError } from './errors';
@@ -33,7 +34,7 @@ export interface DecodedDocument {
   doc: JSONContent;
   /** Ce qui n'a pas pu être repris, à montrer à l'utilisateur. */
   warnings: string[];
-  source: 'tto' | 'docx';
+  source: 'tto' | 'docx' | 'txt';
 }
 
 /** Ouvre un fichier .tto ou .docx d'après son extension ; lève une FormatError au message clair sinon. */
@@ -41,6 +42,7 @@ export async function decodeDocument(fileName: string, bytes: Uint8Array): Promi
   const extension = /\.([A-Za-z0-9]+)$/.exec(fileName)?.[1]?.toLowerCase();
   if (extension === 'tto') return { doc: unpackTto(bytes), warnings: [], source: 'tto' };
   if (extension === 'docx') return { ...importDocx(bytes), source: 'docx' };
+  if (extension === 'txt' || extension === 'text' || extension === 'log') return { doc: importerTexteBrut(bytes), warnings: [], source: 'txt' };
   if (extension === 'doc') {
     throw new FormatError('Les anciens fichiers .doc ne sont pas pris en charge. Enregistre le document au format .docx depuis ton logiciel, puis ouvre-le ici.');
   }

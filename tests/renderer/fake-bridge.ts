@@ -1,8 +1,12 @@
-import type { Bridge, SaveOutcome, SaveRequest, WindowState } from '../../src/shared/bridge';
+import type { Bridge, PickOutcome, PickRequest, SaveOutcome, SaveRequest, VersionEntry, WindowRequest, WindowState } from '../../src/shared/bridge';
 
 /** Un pont de test : il note tout ce qu'on lui demande et répond ce qu'on lui a préparé. */
 export interface FakeBridge extends Bridge {
   saves: SaveRequest[];
+  picks: PickRequest[];
+  requests: WindowRequest[];
+  renames: [string, string][];
+  versions: VersionEntry[];
   states: WindowState[];
   recoveries: { id: string; name: string; size: number; app: string }[];
   cleared: string[];
@@ -10,12 +14,18 @@ export interface FakeBridge extends Bridge {
   closed: number;
   prints: number;
   nextSave: SaveOutcome;
+  nextPick: PickOutcome;
   nextPdf: SaveOutcome;
 }
 
 export function createFakeBridge(): FakeBridge {
   const pont: FakeBridge = {
     saves: [],
+    picks: [],
+    requests: [],
+    renames: [],
+    versions: [],
+    nextPick: { status: 'picked', path: '/docs/essai.tto', name: 'essai.tto', kind: 'tto' },
     states: [],
     recoveries: [],
     cleared: [],
@@ -27,6 +37,22 @@ export function createFakeBridge(): FakeBridge {
     init: async () => null,
     openDialog: async () => ({ status: 'cancelled' }),
     readRecent: async () => ({ status: 'cancelled' }),
+    forgetRecent: async () => undefined,
+    request: (demande) => {
+      pont.requests.push(demande);
+    },
+    pickSavePath: async (demande) => {
+      pont.picks.push(demande);
+      return pont.nextPick;
+    },
+    rename: async (chemin, nom) => {
+      pont.renames.push([chemin, nom]);
+      const nouveau = `${nom}${/\.[a-z0-9]+$/i.exec(chemin)?.[0] ?? ''}`;
+      return { status: 'saved', path: chemin.replace(/[^/]+$/, nouveau), name: nouveau };
+    },
+    reveal: () => undefined,
+    listVersions: async () => pont.versions,
+    readVersion: async () => ({ status: 'cancelled' }),
     save: async (demande) => {
       pont.saves.push(demande);
       return pont.nextSave;

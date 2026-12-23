@@ -1,7 +1,7 @@
 import { join } from 'node:path';
-import { BrowserWindow, dialog, shell, type Menu } from 'electron';
+import { BrowserWindow, dialog, screen, shell, type Menu } from 'electron';
 import type { InitialRequest, MenuAction, WindowState } from '../shared/bridge';
-import { NATIVE_EXTENSION_PATTERN, type AppKind } from '../shared/kinds';
+import { kindForFileName, type AppKind } from '../shared/kinds';
 import { IPC } from '../shared/ipc';
 import { fr } from '../renderer/fr';
 import { installerMenuContextuel } from './context-menu';
@@ -73,6 +73,16 @@ async function demanderAvantDeFermer(info: InfoFenêtre): Promise<void> {
   }
 }
 
+/** Le nom que donne le mode présentateur à la fenêtre montrée au public. */
+export const FENÊTRE_DU_PUBLIC = 'tto-public';
+
+/** Un deuxième écran, s'il y en a un, reçoit la fenêtre du public en plein écran. */
+function placeDuPublic(fenêtre: BrowserWindow): Electron.BrowserWindowConstructorOptions {
+  const ici = screen.getDisplayMatching(fenêtre.getBounds()).id;
+  const autre = screen.getAllDisplays().find((d) => d.id !== ici);
+  return autre ? { ...autre.bounds, fullscreen: true } : { width: 960, height: 560 };
+}
+
 export function créerFenêtre(demande: InitialRequest | null = null): BrowserWindow {
   const fenêtre = new BrowserWindow({
     width: 1280,
@@ -81,6 +91,7 @@ export function créerFenêtre(demande: InitialRequest | null = null): BrowserWi
     minHeight: 480,
     show: false,
     title: fr.app,
+    autoHideMenuBar: true, // le ruban remplace les menus ; la touche Alt les fait apparaître
     backgroundColor: '#eceff3',
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
@@ -108,7 +119,14 @@ export function créerFenêtre(demande: InitialRequest | null = null): BrowserWi
   });
   fenêtre.on('closed', () => fenêtres.delete(identifiant));
 
-  fenêtre.webContents.setWindowOpenHandler(({ url }) => {
+  fenêtre.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    // La fenêtre du public, pendant une présentation : une page vide que le diaporama remplit lui-même.
+    if (url === 'about:blank' && frameName === FENÊTRE_DU_PUBLIC) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: { ...placeDuPublic(fenêtre), title: fr.app, backgroundColor: '#000000', autoHideMenuBar: true, webPreferences: { preload: undefined, sandbox: true, contextIsolation: true, nodeIntegration: false } },
+      };
+    }
     ouvrirLienExterne(url);
     return { action: 'deny' };
   });
@@ -136,7 +154,7 @@ function estVierge(info: InfoFenêtre | undefined): boolean {
 /** Ouvre un document dans la fenêtre donnée si elle est vierge, dans une nouvelle fenêtre sinon. */
 export function ouvrirDemande(demande: InitialRequest, depuis: BrowserWindow | null): void {
   const source = infoDe(depuis);
-  const chemin = demande.type === 'file' && NATIVE_EXTENSION_PATTERN.test(demande.file.path) ? demande.file.path : null;
+  const chemin = demande.type === 'file' && kindForFileName(demande.file.path) !== null ? demande.file.path : null;
   if (depuis && source && estVierge(source)) {
     if (chemin) source.cheminsAutorisés.add(chemin);
     depuis.webContents.send(IPC.openRequest, demande);

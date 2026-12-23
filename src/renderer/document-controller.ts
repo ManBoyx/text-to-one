@@ -1,10 +1,12 @@
 import type { JSONContent } from '@tiptap/core';
 import type { DocumentCodec } from '../formats/codec';
 import { FormatError, textCodec } from '../formats';
+import type { Modèle } from '../modeles';
 import type { Bridge, OpenedFile, SaveOutcome } from '../shared/bridge';
-import { KIND_INFO, NATIVE_KIND, type AppKind, type SaveKind } from '../shared/kinds';
+import { KIND_INFO, NATIVE_KIND, SAVE_KINDS, kindForFileName, type AppKind, type SaveKind } from '../shared/kinds';
 import { stripExtension } from '../shared/names';
 import { fr } from './fr';
+import { préférences } from './ui/preferences';
 
 export interface Notice {
   kind: 'info' | 'warning' | 'error';
@@ -15,7 +17,14 @@ export interface DocState {
   name: string;
   dirty: boolean;
   path: string | null;
+  /** Le type du fichier dans lequel « Enregistrer » écrit. */
+  kind: SaveKind;
+  /** Vrai pendant l'écriture du fichier. */
+  saving: boolean;
 }
+
+/** « garder » le format du fichier malgré ce qui s'y perd, passer au format « propre » de l'application, ou renoncer (null). */
+export type ChoixDeFormat = 'garder' | 'propre' | null;
 
 export interface ControllerDeps<Doc = JSONContent> {
   bridge: Bridge;
@@ -26,6 +35,8 @@ export interface ControllerDeps<Doc = JSONContent> {
   notify: (notice: Notice) => void;
   onState?: (state: DocState) => void;
   newId?: () => string;
+  /** Demande quoi faire quand le format du fichier ne garde pas tout. Sans réponse possible, on garde le format. */
+  confirmerFormat?: (info: { kind: SaveKind; pertes: string[] }) => Promise<ChoixDeFormat>;
 }
 
 const messageDe = (erreur: unknown, défaut: string): string => (erreur instanceof Error ? erreur.message : défaut);
@@ -38,20 +49,27 @@ export class DocumentController<Doc = JSONContent> {
   private readonly natif: SaveKind;
   private path: string | null = null;
   private name: string = fr.untitled;
+  private kind: SaveKind;
   private dirty = false;
+  private saving = false;
   private révision = 0;
   private minuteur: ReturnType<typeof setInterval> | null = null;
+  /** Ce que l'ouverture n'a pas su reprendre : réécrire le fichier l'effacerait. */
+  private pertesÀLOuverture: string[] = [];
+  /** L'utilisateur a accepté d'écrire dans ce format : on ne lui redemande pas. */
+  private formatAccepté = false;
 
   constructor(private readonly deps: ControllerDeps<Doc>) {
     this.id = (deps.newId ?? (() => crypto.randomUUID()))();
     this.codec = deps.codec ?? (textCodec as unknown as DocumentCodec<Doc>);
     this.app = this.codec.app;
     this.natif = NATIVE_KIND[this.app];
+    this.kind = this.natif;
     this.publier();
   }
 
   get state(): DocState {
-    return { name: this.name, dirty: this.dirty, path: this.path };
+    return { name: this.name, dirty: this.dirty, path: this.path, kind: this.kind, saving: this.saving };
   }
 
   /** À appeler à chaque modification faite par l'utilisateur. */
@@ -62,12 +80,25 @@ export class DocumentController<Doc = JSONContent> {
     this.publier();
   }
 
+  /** Part d'un modèle : le document prend son contenu et reste « neuf ». */
+  openTemplate(modèle: Modèle): void {
+    this.deps.setDoc(modèle.créer() as Doc);
+    this.name = modèle.titre;
+    this.dirty = false;
+    this.révision++;
+    this.publier();
+  }
+
   async open(fichier: OpenedFile): Promise<boolean> {
     try {
       const { doc, warnings, native } = await this.codec.decode(fichier.name, fichier.bytes);
       this.deps.setDoc(doc);
-      // Un fichier importé (Word, Excel…) ne s'enregistre pas « en place » : Enregistrer proposera un nouveau fichier au format propre.
-      this.path = native ? fichier.path : null;
+      // Un format qu'on ne sait pas réécrire (.doc, .pdf…) n'a pas de chemin : Enregistrer proposera un nouveau fichier.
+      const kind = native ? this.natif : kindForFileName(fichier.name, this.app);
+      this.path = kind ? fichier.path : null;
+      this.kind = kind ?? this.natif;
+      this.pertesÀLOuverture = native ? [] : warnings;
+      this.formatAccepté = false;
       this.name = stripExtension(fichier.name);
       this.dirty = false;
       this.révision++;
@@ -75,6 +106,7 @@ export class DocumentController<Doc = JSONContent> {
       for (const texte of warnings) this.deps.notify({ kind: 'warning', text: texte });
       return true;
     } catch (erreur) {
+      if (!(erreur instanceof FormatError)) console.error(erreur);
       const message = erreur instanceof FormatError ? erreur.message : fr.errors.openUnknown;
       this.deps.notify({ kind: 'error', text: message });
       return false;
@@ -92,34 +124,71 @@ export class DocumentController<Doc = JSONContent> {
     return ouvert;
   }
 
-  save(): Promise<boolean> {
-    return this.écrire(this.path);
-  }
-
-  saveAs(): Promise<boolean> {
-    return this.écrire(null);
-  }
-
-  private async écrire(chemin: string | null): Promise<boolean> {
-    const révisionEnvoyée = this.révision;
+  /** Remet une version précédente à l'écran ; le fichier ne change que si l'utilisateur enregistre ensuite. */
+  async openVersion(id: string): Promise<boolean> {
+    if (!this.path) return false;
+    const résultat = await this.deps.bridge.readVersion(this.path, id);
+    if (résultat.status !== 'opened') {
+      if (résultat.status === 'error') this.deps.notify({ kind: 'error', text: résultat.message });
+      return false;
+    }
     try {
-      const octets = await this.codec.encode(this.natif, this.deps.getDoc(), this.name);
-      const résultat = await this.deps.bridge.save({
-        path: chemin,
-        suggestedName: `${this.name}.${KIND_INFO[this.natif].extension}`,
-        kind: this.natif,
-        bytes: octets,
-      });
-      if (résultat.status === 'cancelled') return false;
-      if (résultat.status === 'error') {
-        this.deps.notify({ kind: 'error', text: fr.errors.save(résultat.message) });
-        return false;
-      }
-      this.path = résultat.path;
-      this.name = stripExtension(résultat.name);
-      this.dirty = this.révision !== révisionEnvoyée; // le texte a pu changer pendant l'enregistrement
+      this.deps.setDoc((await this.codec.decode(résultat.file.name, résultat.file.bytes)).doc);
+    } catch (erreur) {
+      this.deps.notify({ kind: 'error', text: messageDe(erreur, fr.errors.openUnknown) });
+      return false;
+    }
+    this.markDirty();
+    this.deps.notify({ kind: 'info', text: fr.notice.versionOpened });
+    return true;
+  }
+
+  /** Change le nom du document ; s'il est déjà enregistré, son fichier est renommé. */
+  async rename(nom: string): Promise<boolean> {
+    if (!this.path) {
+      this.name = nom;
       this.publier();
-      if (!this.dirty) await this.deps.bridge.clearRecovery(this.id).catch(() => undefined);
+      return true;
+    }
+    const résultat = await this.deps.bridge.rename(this.path, nom);
+    if (résultat.status === 'error') this.deps.notify({ kind: 'error', text: résultat.message });
+    if (résultat.status !== 'saved') return false;
+    this.path = résultat.path;
+    this.name = stripExtension(résultat.name);
+    this.publier();
+    return true;
+  }
+
+  private pertes(): string[] {
+    return this.kind === this.natif ? [] : [...new Set([...this.pertesÀLOuverture, ...(this.codec.pertes?.(this.kind, this.deps.getDoc()) ?? [])])];
+  }
+
+  async save(): Promise<boolean> {
+    if (!this.path) return this.saveAs();
+    if (this.kind !== this.natif && !this.formatAccepté) {
+      const pertes = this.pertes();
+      if (pertes.length || KIND_INFO[this.kind].fidélité === 'partielle') {
+        const choix = this.deps.confirmerFormat ? await this.deps.confirmerFormat({ kind: this.kind, pertes }) : 'garder';
+        if (choix === null) return false;
+        if (choix === 'propre') return this.saveAs([this.natif]);
+      }
+      this.formatAccepté = true;
+    }
+    return this.écrire(this.path, this.kind);
+  }
+
+  /** Demande où enregistrer ; `kinds` limite les formats proposés (le premier est celui par défaut). */
+  async saveAs(kinds?: SaveKind[]): Promise<boolean> {
+    const proposés = kinds ?? [this.kind, ...SAVE_KINDS[this.app].filter((k) => k !== this.kind)];
+    try {
+      const choix = await this.deps.bridge.pickSavePath({ suggestedName: `${this.name}.${KIND_INFO[proposés[0]].extension}`, kinds: proposés });
+      if (choix.status === 'error') this.deps.notify({ kind: 'error', text: fr.errors.save(choix.message) });
+      if (choix.status !== 'picked') return false;
+      const pertes = choix.kind === this.natif ? [] : (this.codec.pertes?.(choix.kind, this.deps.getDoc()) ?? []);
+      if (!(await this.écrire(choix.path, choix.kind))) return false;
+      this.formatAccepté = true;
+      this.pertesÀLOuverture = [];
+      if (pertes.length) this.deps.notify({ kind: 'warning', text: fr.notice.lost(KIND_INFO[choix.kind].label, pertes) });
       return true;
     } catch (erreur) {
       this.deps.notify({ kind: 'error', text: fr.errors.save(messageDe(erreur, fr.errors.unknown)) });
@@ -127,16 +196,48 @@ export class DocumentController<Doc = JSONContent> {
     }
   }
 
-  async exportAs(kind: SaveKind): Promise<boolean> {
+  private async écrire(chemin: string, kind: SaveKind): Promise<boolean> {
+    const révisionEnvoyée = this.révision;
+    this.saving = true;
+    this.publier();
     try {
       const octets = await this.codec.encode(kind, this.deps.getDoc(), this.name);
+      const résultat = await this.deps.bridge.save({ path: chemin, suggestedName: `${this.name}.${KIND_INFO[kind].extension}`, kind, bytes: octets });
+      this.saving = false;
+      if (résultat.status !== 'saved') {
+        this.publier();
+        if (résultat.status === 'error') this.deps.notify({ kind: 'error', text: fr.errors.save(résultat.message) });
+        return false;
+      }
+      this.path = résultat.path;
+      this.kind = kind;
+      this.name = stripExtension(résultat.name);
+      this.dirty = this.révision !== révisionEnvoyée; // le texte a pu changer pendant l'enregistrement
+      this.publier();
+      if (!this.dirty) await this.deps.bridge.clearRecovery(this.id).catch(() => undefined);
+      return true;
+    } catch (erreur) {
+      this.saving = false;
+      this.publier();
+      this.deps.notify({ kind: 'error', text: fr.errors.save(messageDe(erreur, fr.errors.unknown)) });
+      return false;
+    }
+  }
+
+  async exportAs(kind: SaveKind): Promise<boolean> {
+    try {
+      const doc = this.deps.getDoc();
+      const octets = await this.codec.encode(kind, doc, this.name);
       const résultat = await this.deps.bridge.save({
         path: null,
         suggestedName: `${this.name}.${KIND_INFO[kind].extension}`,
         kind,
         bytes: octets,
       });
-      return this.conclureExport(résultat);
+      const réussi = this.conclureExport(résultat);
+      const pertes = réussi ? (this.codec.pertes?.(kind, doc) ?? []) : [];
+      if (pertes.length) this.deps.notify({ kind: 'warning', text: fr.notice.lost(KIND_INFO[kind].label, pertes) });
+      return réussi;
     } catch (erreur) {
       this.deps.notify({ kind: 'error', text: fr.errors.export(messageDe(erreur, fr.errors.unknown)) });
       return false;
@@ -164,7 +265,7 @@ export class DocumentController<Doc = JSONContent> {
 
   startAutosave(intervalle = 30_000): void {
     this.stopAutosave();
-    this.minuteur = setInterval(() => void this.brouillon(), intervalle);
+    this.minuteur = setInterval(() => void this.entretenir(), intervalle);
   }
 
   stopAutosave(): void {
@@ -176,8 +277,15 @@ export class DocumentController<Doc = JSONContent> {
     this.stopAutosave();
   }
 
+  /** Toutes les 30 secondes : dans le fichier si l'enregistrement automatique est permis et sans perte, sinon un brouillon. */
+  private async entretenir(): Promise<void> {
+    if (!this.dirty || this.saving) return;
+    const sansPerte = this.kind === this.natif || this.formatAccepté || (KIND_INFO[this.kind].fidélité === 'complète' && !this.pertes().length);
+    if (this.path && préférences().enregistrementAuto && sansPerte && (await this.écrire(this.path, this.kind))) return;
+    await this.brouillon();
+  }
+
   private async brouillon(): Promise<void> {
-    if (!this.dirty) return;
     try {
       const octets = await this.codec.encode(this.natif, this.deps.getDoc(), this.name);
       await this.deps.bridge.writeRecovery(this.id, this.name, octets, this.app);
@@ -188,6 +296,6 @@ export class DocumentController<Doc = JSONContent> {
 
   private publier(): void {
     this.deps.onState?.(this.state);
-    this.deps.bridge.setWindowState({ id: this.id, ...this.state, app: this.app });
+    this.deps.bridge.setWindowState({ id: this.id, name: this.name, dirty: this.dirty, path: this.path, app: this.app });
   }
 }

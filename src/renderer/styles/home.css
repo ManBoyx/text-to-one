@@ -1,82 +1,125 @@
+/* L'accueil : créer, partir d'un modèle, retrouver un document. */
 .home {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 56px 24px 40px;
+  height: 100%;
+  overflow: auto;
+}
+.home > * {
+  max-width: 1080px;
+  margin-right: auto;
+  margin-left: auto;
+}
+.home {
+  padding: 36px 28px 48px;
+}
+.home-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 30px;
 }
 .home-title {
-  margin: 0 0 6px;
-  font-size: 34px;
+  margin: 0 0 2px;
+  font-size: 26px;
   letter-spacing: -0.02em;
 }
 .home-tagline {
-  margin: 0 0 32px;
+  margin: 0;
   color: var(--muted);
-  font-size: 16px;
+}
+.home-open {
+  flex: none;
+  gap: 6px;
+}
+.home-subtitle {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.home > .home-subtitle {
+  margin-right: auto;
+  margin-left: auto;
 }
 .home-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
-  margin-bottom: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
 }
-.card {
-  position: relative;
+.home-vierges {
+  margin-bottom: 32px;
+}
+.home-ligne {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.home-filtres {
+  display: flex;
+  gap: 2px;
+}
+.home-filtre {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.home-filtre:hover {
+  color: var(--text);
+}
+.home-filtre[aria-selected='true'] {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+.home-galerie {
+  margin-bottom: 32px;
+}
+.card,
+.modele {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
-  padding: 20px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
+  gap: 2px;
+  width: 188px;
+  padding: 9px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
   color: var(--text);
   text-align: left;
-}
-.card-active {
   cursor: pointer;
 }
-.card-active:hover {
-  border-color: var(--accent);
-  box-shadow: var(--shadow);
-}
-.card-soon {
-  opacity: 0.6;
+.card:hover,
+.modele:hover {
+  border-color: var(--border);
+  background: var(--surface);
 }
 .card-icon {
   display: grid;
   place-items: center;
-  width: 48px;
-  height: 48px;
-  margin-bottom: 10px;
+  width: 52px;
+  height: 52px;
   border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
 }
 .card-title {
-  font-size: 18px;
+  margin-top: 8px;
   font-weight: 600;
 }
 .card-hint {
   color: var(--muted);
+  font-size: 13px;
 }
-.badge {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 12px;
+.recents {
+  padding-bottom: 8px;
 }
-.home-open {
-  gap: 6px;
-  margin-bottom: 36px;
-}
-.home-subtitle {
-  margin: 0 0 10px;
-  font-size: 15px;
+.recent-filtre {
+  width: min(340px, 100%);
+  margin-bottom: 10px;
 }
 .recent-empty {
   margin: 0;
@@ -87,13 +130,22 @@
   padding: 0;
   list-style: none;
 }
+.recent-ligne {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+}
+.recent-ligne:hover {
+  background: var(--surface);
+}
 .recent-item {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
   width: 100%;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -101,8 +153,11 @@
   text-align: left;
   cursor: pointer;
 }
-.recent-item:hover {
-  background: var(--surface);
+.recent-textes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
 }
 .recent-name,
 .recent-path {
@@ -111,7 +166,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.recent-path {
+.recent-path,
+.recent-date {
   color: var(--muted);
   font-size: 12px;
+}
+.recent-date {
+  flex: none;
+}
+.recent-oublier {
+  flex: none;
+  margin-right: 6px;
+  opacity: 0;
+}
+.recent-ligne:hover .recent-oublier,
+.recent-oublier:focus-visible {
+  opacity: 1;
 }

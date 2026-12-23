@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GIF_1PX, PNG_1PX } from '../formats/sample-doc';
-import { envoyerMenu, installerFauxPont, journal } from './fake-bridge';
+import { envoyerMenu, installerFauxPont, journal, choisirDansListe, cliquer } from './fake-bridge';
 
 async function ouvrirÉditeur(page: Page) {
   await installerFauxPont(page, { init: { type: 'new' } });
@@ -21,15 +21,15 @@ test.describe('éditeur', () => {
     await zone.click();
     await page.keyboard.type('Bonjour le monde');
     await page.keyboard.press('Control+A');
-    await page.locator('[data-action="format:bold"]').click();
+    await cliquer(page, '[data-action="format:bold"]');
     await expect(zone.locator('strong')).toHaveText('Bonjour le monde');
-    await page.locator('.tb-style').selectOption('h2');
+    await choisirDansListe(page, '.tb-style', 'h2');
     await expect(zone.locator('h2')).toHaveCount(1);
-    await page.locator('[data-action="format:align-center"]').click();
+    await cliquer(page, '[data-action="format:align-center"]');
     await expect(zone.locator('h2')).toHaveAttribute('style', /text-align: center/);
-    await page.locator('.tb-style').selectOption('p');
+    await choisirDansListe(page, '.tb-style', 'p');
     await zone.locator('p').first().click(); // l'éditeur ajoute un paragraphe vide après un titre : on n'en veut qu'un
-    await page.locator('[data-action="format:bullet-list"]').click();
+    await cliquer(page, '[data-action="format:bullet-list"]');
     await expect(zone.locator('ul li')).toHaveCount(1);
     await expect(page.locator('.statusbar')).toContainText('3 mots');
   });
@@ -40,24 +40,24 @@ test.describe('éditeur', () => {
     await zone.click();
     await page.keyboard.type('Texte');
     await page.keyboard.press('Control+A');
-    await page.locator('.tb-font').selectOption({ label: 'Georgia' });
-    await page.locator('.tb-size').selectOption('18pt');
-    await page.locator('.tb-lineheight').selectOption('1.5');
+    await choisirDansListe(page, '.tb-font', 'Georgia');
+    await choisirDansListe(page, '.tb-size', '18pt');
+    await choisirDansListe(page, '.tb-lineheight', '1.5');
     await expect(zone.locator('span[style*="Georgia"]')).toHaveCount(1);
     await expect(zone.locator('span[style*="18pt"]')).toHaveCount(1);
     await expect(zone.locator('p')).toHaveAttribute('style', /line-height: 1.5/);
-    await expect(page.locator('.tb-size')).toHaveValue('18pt');
+    await expect(page.locator('.tb-size')).toHaveAttribute('data-valeur', '18pt');
   });
 
   test("insère un tableau puis ajoute une ligne", async ({ page }) => {
     await ouvrirÉditeur(page);
     const zone = page.locator('.ProseMirror');
     await zone.click();
-    await page.locator('.tb-table').click();
-    await page.getByRole('button', { name: 'Insérer un tableau 3 × 3' }).click();
+    await cliquer(page, '.tb-table');
+    await page.getByRole('menuitem', { name: 'Insérer un tableau 3 × 3' }).click();
     await expect(zone.locator('td, th')).toHaveCount(9);
-    await page.locator('.tb-table').click();
-    await page.getByRole('button', { name: 'Ajouter une ligne en dessous' }).click();
+    await cliquer(page, '.tb-table');
+    await page.getByRole('menuitem', { name: 'Ajouter une ligne en dessous' }).click();
     await expect(zone.locator('tr')).toHaveCount(4);
   });
 
@@ -65,13 +65,13 @@ test.describe('éditeur', () => {
     await ouvrirÉditeur(page);
     const zone = page.locator('.ProseMirror');
     await zone.click();
-    await page.locator('[data-action="insert:link"]').click();
+    await cliquer(page, '[data-action="insert:link"]');
     await expect(page.locator('dialog.dialog[open]')).toBeVisible();
     await page.locator('.dialog-input').fill('exemple.fr');
     await page.locator('.dialog .btn-primary').click();
     await expect(zone.locator('a[href="https://exemple.fr"]')).toHaveCount(1);
 
-    await page.locator('[data-action="insert:link"]').click();
+    await cliquer(page, '[data-action="insert:link"]');
     await page.locator('.dialog-input').fill('javascript:alert(1)');
     await page.locator('.dialog .btn-primary').click();
     await expect(page.locator('.toast-error')).toContainText("Cette adresse n'est pas autorisée");
@@ -80,7 +80,7 @@ test.describe('éditeur', () => {
   test('insère une image choisie sur le disque', async ({ page }) => {
     await ouvrirÉditeur(page);
     await page.locator('.ProseMirror').click();
-    const [choix] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-action="insert:image"]').click()]);
+    const [choix] = await Promise.all([page.waitForEvent('filechooser'), cliquer(page, '[data-action="insert:image"]')]);
     await choix.setFiles({ name: 'point.png', mimeType: 'image/png', buffer: octetsDe(PNG_1PX) });
     await expect(page.locator(IMAGES)).toHaveCount(1);
     await expect(page.locator(IMAGES)).toHaveAttribute('src', /^data:image\/png;base64,/);
@@ -130,7 +130,7 @@ test.describe('éditeur', () => {
     await ouvrirÉditeur(page);
     await page.locator('.ProseMirror').click();
     await page.keyboard.type('bonjour');
-    await page.locator('[data-action="file:print"]').click();
+    await cliquer(page, '[data-action="file:print"]');
     expect((await journal(page)).impressions).toBe(1);
     await envoyerMenu(page, 'file:print'); // le menu natif passe par la même voie
     expect((await journal(page)).impressions).toBe(2);

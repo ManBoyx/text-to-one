@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { envoyerMenu, installerFauxPont } from './fake-bridge';
+import { envoyerMenu, installerFauxPont, cliquer } from './fake-bridge';
 
 async function ouvrirÉditeur(page: Page) {
   await installerFauxPont(page, { init: { type: 'new' } });
@@ -13,7 +13,7 @@ test.describe('formules mathématiques', () => {
     const zone = page.locator('.ProseMirror');
     await zone.click();
     await page.keyboard.type('Soit ');
-    await page.locator('[data-action="insert:math"]').click();
+    await cliquer(page, '[data-action="insert:math"]');
     const fenêtre = page.locator('.math-dialog');
     await expect(fenêtre).toBeVisible();
     await expect(fenêtre.getByRole('button', { name: 'OK' })).toBeDisabled(); // rien d'écrit : rien à insérer

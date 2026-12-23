@@ -27,6 +27,7 @@
     "dist": "npm run build && electron-builder"
   },
   "devDependencies": {
+    "@e965/xlsx": "0.20.3",
     "@playwright/test": "1.63.0",
     "@tiptap/core": "3.31.3",
     "@tiptap/extension-highlight": "3.31.3",
@@ -43,6 +44,7 @@
     "@tiptap/starter-kit": "3.31.3",
     "@types/katex": "0.16.8",
     "@types/node": "22.20.4",
+    "cfb": "1.2.2",
     "docx": "9.7.2",
     "electron": "44.4.5",
     "electron-builder": "26.15.3",
@@ -52,6 +54,8 @@
     "jsdom": "30.1.1",
     "katex": "0.18.9",
     "lucide": "1.48.0",
+    "marked": "18.4.4",
+    "pdfjs-dist": "6.5.438",
     "pptxgenjs": "4.0.1",
     "typescript": "5.9.3",
     "vite": "7.3.6",

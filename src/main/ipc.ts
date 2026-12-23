@@ -1,18 +1,24 @@
-import { basename, dirname, join } from 'node:path';
-import { BrowserWindow, app, dialog, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import type { OpenOutcome, SaveOutcome, SaveRequest, WindowState } from '../shared/bridge';
+import { promises as fs } from 'node:fs';
+import { basename, dirname, extname, join } from 'node:path';
+import { BrowserWindow, app, dialog, ipcMain, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import type { OpenOutcome, PickOutcome, PickRequest, SaveOutcome, SaveRequest, VersionEntry, WindowRequest, WindowState } from '../shared/bridge';
 import { IPC } from '../shared/ipc';
-import { KIND_INFO, NATIVE_EXTENSION_PATTERN, NATIVE_KIND, OPENABLE_EXTENSIONS, isAppKind, isSaveKind } from '../shared/kinds';
+import { APP_EXTENSIONS, KIND_INFO, NATIVE_KIND, OPENABLE_EXTENSIONS, extensionDe, isAppKind, isSaveKind, kindForFileName, type SaveKind } from '../shared/kinds';
 import { fr } from '../renderer/fr';
 import { TAILLE_MAX_DOCUMENT, describeFsError, ensureExtension, readDocumentFile, sanitizeFileName, writeFileAtomic } from './files';
 import type { RecentsStore } from './recents';
 import type { RecoveryStore } from './recovery';
+import type { VersionStore } from './versions';
 import { appliquerMenu, infoDe, ouvrirLienExterne, type InfoFenêtre } from './windows';
 
 export interface ContexteIpc {
   recents: RecentsStore;
   recovery: RecoveryStore;
   reconstruireMenu(): void;
+  /** L'historique des versions ; absent dans certains tests. */
+  versions?: VersionStore;
+  /** Exécute une demande que la fenêtre fait comme le feraient les menus (nouvelle fenêtre, ouverture…). */
+  demander?(demande: WindowRequest, fenêtre: BrowserWindow): void;
 }
 
 let dernierDossier: string | null = null;
@@ -42,9 +48,10 @@ export async function boîteOuvrir(fenêtre: BrowserWindow | null, ctx: Contexte
     properties: ['openFile' as const],
     filters: [
       { name: 'Tous les documents', extensions: OPENABLE_EXTENSIONS },
-      { name: 'Textes (Text to One, Word)', extensions: ['tto', 'docx'] },
-      { name: 'Tableurs (Text to One, Excel, CSV)', extensions: ['tts', 'xlsx', 'csv'] },
-      { name: 'Présentations', extensions: ['ttp'] },
+      { name: 'Textes (Word, OpenDocument, PDF…)', extensions: APP_EXTENSIONS.text },
+      { name: 'Tableurs (Excel, OpenDocument, CSV…)', extensions: APP_EXTENSIONS.sheet },
+      { name: 'Présentations (PowerPoint, OpenDocument…)', extensions: APP_EXTENSIONS.slides },
+      { name: 'Tous les fichiers', extensions: ['*'] },
     ],
   };
   const choix = fenêtre ? await dialog.showOpenDialog(fenêtre, options) : await dialog.showOpenDialog(options);
@@ -54,6 +61,33 @@ export async function boîteOuvrir(fenêtre: BrowserWindow | null, ctx: Contexte
 }
 
 const estNatif = (type: string): boolean => (Object.values(NATIVE_KIND) as string[]).includes(type);
+
+/** Vrai si ce chemin est bien un fichier du type demandé : on n'écrit jamais du Word dans un fichier Excel. */
+const correspond = (chemin: string, kind: SaveKind): boolean =>
+  extensionDe(chemin) === KIND_INFO[kind].extension || (['text', 'sheet', 'slides'] as const).some((a) => kindForFileName(chemin, a) === kind);
+
+/** Un document ouvert dans un format qu'on sait écrire peut être réécrit à sa place. */
+export const estRéinscriptible = (chemin: string): boolean => kindForFileName(chemin) !== null;
+
+function validerChoix(valeur: unknown): PickRequest | null {
+  if (typeof valeur !== 'object' || valeur === null) return null;
+  const r = valeur as Partial<PickRequest>;
+  if (typeof r.suggestedName !== 'string' || r.suggestedName.length > 300) return null;
+  if (!Array.isArray(r.kinds) || !r.kinds.length || r.kinds.length > 20 || !r.kinds.every(isSaveKind)) return null;
+  return { suggestedName: r.suggestedName, kinds: r.kinds };
+}
+
+function validerDemande(valeur: unknown): WindowRequest | null {
+  if (typeof valeur !== 'object' || valeur === null) return null;
+  const d = valeur as { type?: unknown; app?: unknown; template?: unknown; path?: unknown };
+  if (d.type === 'open' || d.type === 'about' || d.type === 'updates') return { type: d.type };
+  if (d.type === 'recent' && typeof d.path === 'string') return { type: 'recent', path: d.path };
+  if (d.type === 'new' && isAppKind(d.app)) {
+    const template = typeof d.template === 'string' && /^[a-z0-9-]{1,60}$/.test(d.template) ? d.template : undefined;
+    return { type: 'new', app: d.app, ...(template ? { template } : {}) };
+  }
+  return null;
+}
 
 function validerEnregistrement(valeur: unknown): SaveRequest | null {
   if (typeof valeur !== 'object' || valeur === null) return null;
@@ -92,7 +126,7 @@ export function enregistrerIpc(ctx: ContexteIpc): void {
   ipcMain.handle(IPC.openDialog, async (événement): Promise<OpenOutcome> => {
     const info = fenêtreDe(événement);
     const résultat = await boîteOuvrir(info.fenêtre, ctx);
-    if (résultat.status === 'opened' && NATIVE_EXTENSION_PATTERN.test(résultat.file.path)) info.cheminsAutorisés.add(résultat.file.path);
+    if (résultat.status === 'opened' && estRéinscriptible(résultat.file.path)) info.cheminsAutorisés.add(résultat.file.path);
     return résultat;
   });
 
@@ -102,8 +136,99 @@ export function enregistrerIpc(ctx: ContexteIpc): void {
       return { status: 'error', message: 'Ce document ne fait plus partie des documents récents.' };
     }
     const résultat = await lireDocument(chemin, ctx);
-    if (résultat.status === 'opened' && NATIVE_EXTENSION_PATTERN.test(chemin)) info.cheminsAutorisés.add(chemin);
+    if (résultat.status === 'opened' && estRéinscriptible(chemin)) info.cheminsAutorisés.add(chemin);
     return résultat;
+  });
+
+  ipcMain.handle(IPC.forgetRecent, async (événement, chemin: unknown) => {
+    fenêtreDe(événement);
+    if (typeof chemin !== 'string') return;
+    await ctx.recents.remove(chemin);
+    ctx.reconstruireMenu();
+  });
+
+  ipcMain.on(IPC.request, (événement, valeur: unknown) => {
+    const info = fenêtreDe(événement);
+    const demande = validerDemande(valeur);
+    if (!demande || (demande.type === 'recent' && !ctx.recents.has(demande.path))) return;
+    ctx.demander?.(demande, info.fenêtre);
+  });
+
+  ipcMain.handle(IPC.pickSavePath, async (événement, valeur: unknown): Promise<PickOutcome> => {
+    const info = fenêtreDe(événement);
+    const demande = validerChoix(valeur);
+    if (!demande) return { status: 'error', message: "La demande d'enregistrement est invalide." };
+    const choix = await dialog.showSaveDialog(info.fenêtre, {
+      title: 'Enregistrer sous',
+      defaultPath: join(dossierCourant(), sanitizeFileName(demande.suggestedName)),
+      filters: demande.kinds.map((k) => ({ name: `${KIND_INFO[k].label} (.${KIND_INFO[k].extension})`, extensions: [KIND_INFO[k].extension] })),
+    });
+    if (choix.canceled || !choix.filePath) return { status: 'cancelled' };
+    // L'extension tapée par l'utilisateur choisit le format ; sans extension connue, c'est le premier format proposé.
+    const kind = demande.kinds.find((k) => correspond(choix.filePath, k)) ?? demande.kinds[0];
+    const chemin = correspond(choix.filePath, kind) ? choix.filePath : ensureExtension(choix.filePath, KIND_INFO[kind].extension);
+    if (chemin !== choix.filePath && (await fs.stat(chemin).then(() => true, () => false))) {
+      // La boîte du système n'a pas pu prévenir : elle ne connaissait pas encore l'extension.
+      const { response } = await dialog.showMessageBox(info.fenêtre, {
+        type: 'warning',
+        buttons: ['Remplacer', 'Annuler'],
+        defaultId: 1,
+        cancelId: 1,
+        title: fr.app,
+        message: `« ${basename(chemin)} » existe déjà. Veux-tu le remplacer ?`,
+      });
+      if (response !== 0) return { status: 'cancelled' };
+    }
+    dernierDossier = dirname(chemin);
+    info.cheminsAutorisés.add(chemin);
+    return { status: 'picked', path: chemin, name: basename(chemin), kind };
+  });
+
+  ipcMain.handle(IPC.rename, async (événement, chemin: unknown, nom: unknown): Promise<SaveOutcome> => {
+    const info = fenêtreDe(événement);
+    if (typeof chemin !== 'string' || typeof nom !== 'string' || !info.cheminsAutorisés.has(chemin)) {
+      return { status: 'error', message: 'Ce document ne peut pas être renommé.' };
+    }
+    const nouveau = join(dirname(chemin), `${sanitizeFileName(nom)}${extname(chemin)}`);
+    if (nouveau === chemin) return { status: 'saved', path: chemin, name: basename(chemin) };
+    try {
+      // Sous Windows, changer seulement les majuscules désigne le même fichier : ce n'est pas un doublon.
+      const même = nouveau.toLowerCase() === chemin.toLowerCase();
+      if (!même && (await fs.stat(nouveau).then(() => true, () => false))) return { status: 'error', message: `Un fichier « ${basename(nouveau)} » existe déjà dans ce dossier.` };
+      await fs.rename(chemin, nouveau);
+    } catch (erreur) {
+      return { status: 'error', message: describeFsError(erreur) };
+    }
+    info.cheminsAutorisés.delete(chemin);
+    info.cheminsAutorisés.add(nouveau);
+    await ctx.versions?.renommer(chemin, nouveau);
+    await ctx.recents.remove(chemin);
+    await ctx.recents.add(nouveau, basename(nouveau));
+    ctx.reconstruireMenu();
+    return { status: 'saved', path: nouveau, name: basename(nouveau) };
+  });
+
+  ipcMain.on(IPC.reveal, (événement, chemin: unknown) => {
+    const info = fenêtreDe(événement);
+    if (typeof chemin === 'string' && (info.cheminsAutorisés.has(chemin) || ctx.recents.has(chemin))) shell.showItemInFolder(chemin);
+  });
+
+  ipcMain.handle(IPC.listVersions, async (événement, chemin: unknown): Promise<VersionEntry[]> => {
+    const info = fenêtreDe(événement);
+    if (typeof chemin !== 'string' || !info.cheminsAutorisés.has(chemin)) return [];
+    return (await ctx.versions?.list(chemin)) ?? [];
+  });
+
+  ipcMain.handle(IPC.readVersion, async (événement, chemin: unknown, id: unknown): Promise<OpenOutcome> => {
+    const info = fenêtreDe(événement);
+    if (typeof chemin !== 'string' || typeof id !== 'string' || !info.cheminsAutorisés.has(chemin) || !ctx.versions) {
+      return { status: 'error', message: 'Cette version est introuvable.' };
+    }
+    try {
+      return { status: 'opened', file: { path: chemin, name: basename(chemin), bytes: await ctx.versions.read(chemin, id) } };
+    } catch (erreur) {
+      return { status: 'error', message: describeFsError(erreur) };
+    }
   });
 
   ipcMain.handle(IPC.save, async (événement, demande: unknown): Promise<SaveOutcome> => {
@@ -111,7 +236,8 @@ export function enregistrerIpc(ctx: ContexteIpc): void {
     const requête = validerEnregistrement(demande);
     if (!requête) return { status: 'error', message: "La demande d'enregistrement est invalide." };
     const extension = KIND_INFO[requête.kind].extension;
-    let chemin = requête.path && info.cheminsAutorisés.has(requête.path) ? requête.path : null;
+    let chemin = requête.path && info.cheminsAutorisés.has(requête.path) && correspond(requête.path, requête.kind) ? requête.path : null;
+    const enPlace = chemin !== null;
     if (!chemin) {
       const choix = await dialog.showSaveDialog(info.fenêtre, {
         title: estNatif(requête.kind) ? 'Enregistrer le document' : 'Exporter le document',
@@ -122,12 +248,13 @@ export function enregistrerIpc(ctx: ContexteIpc): void {
       chemin = ensureExtension(choix.filePath, extension);
       dernierDossier = dirname(chemin);
     }
+    await ctx.versions?.garder(chemin); // l'ancien contenu reste dans l'historique
     try {
       await writeFileAtomic(chemin, requête.bytes);
     } catch (erreur) {
       return { status: 'error', message: describeFsError(erreur) };
     }
-    if (estNatif(requête.kind)) {
+    if (enPlace || estNatif(requête.kind)) {
       info.cheminsAutorisés.add(chemin);
       await ctx.recents.add(chemin, basename(chemin));
       ctx.reconstruireMenu();

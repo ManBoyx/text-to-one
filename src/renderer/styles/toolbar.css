@@ -55,27 +55,6 @@
   background: var(--tb-couleur, transparent);
 }
 
-.tb-select {
-  height: 32px;
-  padding: 0 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface-2);
-  color: var(--text);
-}
-.tb-style {
-  width: 132px;
-}
-.tb-font {
-  width: 172px;
-}
-.tb-size {
-  width: 70px;
-}
-.tb-lineheight {
-  width: 120px;
-}
-
 .popup {
   position: fixed;
   z-index: 50;
@@ -137,7 +116,7 @@
 }
 
 /* Mode concentration : seule la feuille reste à l'écran */
-.editor-view.is-focus > .toolbar,
+.editor-view.is-focus > .cadre,
 .editor-view.is-focus > .statusbar,
 .editor-view.is-focus > .findbar {
   display: none;

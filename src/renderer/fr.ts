@@ -13,6 +13,8 @@ export const fr = {
     slidesHint: 'Créer des diaporamas',
     soon: 'Bientôt',
     open: 'Ouvrir un document…',
+    create: 'Créer',
+    templates: 'Modèles',
     recent: 'Documents récents',
     noRecent: 'Aucun document récent pour le moment.',
   },
@@ -158,6 +160,8 @@ export const fr = {
 
   notice: {
     exported: (nom: string) => `Exporté : ${nom}`,
+    versionOpened: 'Voici la version choisie. Le fichier ne changera que si tu enregistres.',
+    lost: (format: string, pertes: string[]) => `Ce format (${format}) ne garde pas : ${pertes.join(', ')}.`,
     imageTooBig: "Cette image dépasse 15 Mo : elle n'a pas été insérée.",
   },
 

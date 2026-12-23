@@ -1,5 +1,6 @@
 import type { Bridge, InitialRequest, MenuAction, RecentEntry } from '../shared/bridge';
-import { appForFileName, type AppKind } from '../shared/kinds';
+import { trouverModèle } from '../modeles';
+import { CONSEILS_D_OUVERTURE, appForFileName, extensionDe, type AppKind } from '../shared/kinds';
 import type { AppSession } from './app-session';
 import { créerSession } from './editor/session';
 import { créerSessionTableur } from './sheet/session';
@@ -33,7 +34,7 @@ export class Shell {
     this.session = null;
     this.bridge.setWindowState({ id: 'accueil', name: fr.app, dirty: false, path: null });
     void montrerAccueil(this.hôte, this.bridge, {
-      onNew: (app) => void this.ouvrir({ type: 'new', app }),
+      onNew: (app, modèle) => void this.ouvrir({ type: 'new', app, ...(modèle ? { template: modèle.id } : {}) }),
       onOpen: () => void this.ouvrirBoîte(),
       onOpenRecent: (entrée) => void this.ouvrirRécent(entrée),
     });
@@ -42,17 +43,19 @@ export class Shell {
   private async ouvrir(demande: InitialRequest): Promise<void> {
     const app: AppKind | null = demande.type === 'file' ? appForFileName(demande.file.name) : (demande.app ?? 'text');
     if (!app) {
-      showNotice({ kind: 'error', text: fr.errors.unsupported(demande.type === 'file' ? demande.file.name : '') });
+      const nom = demande.type === 'file' ? demande.file.name : '';
+      showNotice({ kind: 'error', text: CONSEILS_D_OUVERTURE[extensionDe(nom)] ?? fr.errors.unsupported(nom) });
       if (!this.session) this.afficherAccueil();
       return;
     }
+    const modèle = demande.type === 'new' && demande.template ? await trouverModèle(app, demande.template).catch(() => null) : null;
     this.session?.dispose();
     this.session = null;
     const session = this.créer(app, demande.type === 'recovered' ? { id: demande.id } : {});
     let réussi = true;
     if (demande.type === 'file') réussi = await session.openFile(demande.file);
     else if (demande.type === 'recovered') réussi = await session.openRecovered(demande.id, demande.name, demande.bytes);
-    else session.newDocument();
+    else session.newDocument(modèle ?? undefined);
     if (!réussi) {
       // L'erreur a déjà été montrée à l'utilisateur ; on revient à l'accueil plutôt que de laisser une page vide.
       session.dispose();

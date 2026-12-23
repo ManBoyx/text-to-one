@@ -1,44 +1,19 @@
-import {
-  AlignCenter,
-  AlignLeft,
-  AlignRight,
-  ArrowDownToLine,
-  Baseline,
-  BetweenHorizontalStart,
-  BetweenVerticalStart,
-  Bold,
-  Columns3,
-  Eraser,
-  Film,
-  Italic,
-  PaintBucket,
-  Redo2,
-  Rows3,
-  Undo2,
-} from 'lucide';
 import { SheetEngine, formatNumber } from '../../formats/sheet/engine';
 import { sheetCodec } from '../../formats/sheet';
-import { MAX_MEDIA, parseAddress, type NumberFormat, type SheetDoc } from '../../formats/sheet/model';
+import { MAX_MEDIA, parseAddress, type SheetDoc } from '../../formats/sheet/model';
 import { créerLecteur } from '../../shared/media';
 import { choisirMédia } from '../ui/media-picker';
-import type { Bridge, MenuAction, OpenedFile } from '../../shared/bridge';
+import { kindDExport, type Bridge, type MenuAction, type OpenedFile } from '../../shared/bridge';
+import type { Modèle } from '../../modeles';
 import type { AppSession } from '../app-session';
 import { DocumentController, type Notice } from '../document-controller';
 import { fr } from '../fr';
-import { créerBoutonCouleur } from '../ui/color-button';
-import { el, icône } from '../ui/dom';
+import { créerCadre, type Cadre } from '../ui/cadre';
+import { confirmerFormat } from '../ui/confirmer-format';
+import { el } from '../ui/dom';
 import { showNotice } from '../ui/toast';
 import { Grille } from './grid';
-
-type Icône = Parameters<typeof icône>[0];
-
-const FORMATS: [NumberFormat, string][] = [
-  ['general', fr.sheet.toolbar.formatGeneral],
-  ['int', fr.sheet.toolbar.formatInt],
-  ['dec2', fr.sheet.toolbar.formatDec2],
-  ['percent', fr.sheet.toolbar.formatPercent],
-  ['eur', fr.sheet.toolbar.formatEur],
-];
+import { ongletsTableur } from './ruban-tableur';
 
 export interface SessionTableur extends AppSession {
   readonly moteur: SheetEngine;
@@ -51,36 +26,8 @@ export function créerSessionTableur(hôte: HTMLElement, bridge: Bridge, options
   const notify = (notice: Notice) => showNotice(notice);
   const racine = el('div', 'sheet-app');
   const moteur = new SheetEngine();
-  const àActualiser: Array<() => void> = [];
 
-  // ----- Barre d'outils
-  const barre = el('div', 'toolbar');
-  barre.setAttribute('role', 'toolbar');
-  barre.setAttribute('aria-label', fr.sheet.toolbar.label);
-  const groupe = (): HTMLElement => {
-    const g = el('div', 'tb-group');
-    barre.append(g);
-    return g;
-  };
-  const bouton = (parent: HTMLElement, action: MenuAction, icon: Icône, titre: string, actif?: () => boolean): HTMLButtonElement => {
-    const b = el('button', 'tb-btn');
-    b.type = 'button';
-    b.title = titre;
-    b.setAttribute('aria-label', titre);
-    b.dataset.action = action;
-    b.append(icône(icon));
-    b.addEventListener('mousedown', (e) => e.preventDefault());
-    b.addEventListener('click', () => void gérerMenu(action));
-    if (actif) {
-      àActualiser.push(() => {
-        const état = actif();
-        b.classList.toggle('is-active', état);
-        b.setAttribute('aria-pressed', String(état));
-      });
-    }
-    parent.append(b);
-    return b;
-  };
+  let cadre: Cadre | null = null;
 
   // La grille et ses rappels sont définis plus bas ; les boutons n'agissent qu'après la construction.
   // eslint-disable-next-line prefer-const
@@ -95,10 +42,12 @@ export function créerSessionTableur(hôte: HTMLElement, bridge: Bridge, options
       grille.actualiser();
     },
     notify,
+    confirmerFormat,
     newId: options.id ? () => options.id as string : undefined,
     onState: (état) => {
       racine.dataset.dirty = String(état.dirty);
       racine.dataset.name = état.name;
+      cadre?.montrer(état);
     },
   });
 
@@ -126,7 +75,7 @@ export function créerSessionTableur(hôte: HTMLElement, bridge: Bridge, options
     const { count, sum, average } = moteur.stats(z);
     stats.textContent = seule || count === 0 ? fr.sheet.ready : fr.sheet.stats(count, formatNumber(sum, 'general'), formatNumber(average, 'general'));
     taille.textContent = `${moteur.rows} × ${moteur.cols}`;
-    for (const f of àActualiser) f();
+    cadre?.refresh();
   };
 
   grille = new Grille(moteur, {
@@ -195,71 +144,22 @@ export function créerSessionTableur(hôte: HTMLElement, bridge: Bridge, options
     fermer.focus();
   }
 
-  // Groupes de la barre d'outils
-  const g1 = groupe();
-  const annuler = bouton(g1, 'edit:undo', Undo2, fr.sheet.toolbar.undo);
-  const rétablir = bouton(g1, 'edit:redo', Redo2, fr.sheet.toolbar.redo);
-  àActualiser.push(() => {
-    annuler.disabled = !moteur.canUndo();
-    rétablir.disabled = !moteur.canRedo();
+  const imprimer = () => bridge.print();
+  const barre = créerCadre({
+    app: 'sheet',
+    bridge,
+    hôte,
+    contrôleur,
+    étiquette: fr.sheet.toolbar.label,
+    onglets: ongletsTableur(() => grille, (action) => void gérerMenu(action)),
+    annuler: { possible: () => moteur.canUndo(), faire: () => void gérerMenu('edit:undo') },
+    rétablir: { possible: () => moteur.canRedo(), faire: () => void gérerMenu('edit:redo') },
+    imprimer,
+    exporterPdf: () => void contrôleur.exportPdf(),
+    informations: () => [['Taille', `${moteur.rows} lignes × ${moteur.cols} colonnes`]],
+    focaliser: () => grille.focaliser(),
   });
-  const g2 = groupe();
-  bouton(g2, 'format:bold', Bold, fr.sheet.toolbar.bold, () => grille.estGras());
-  bouton(g2, 'format:italic', Italic, fr.sheet.toolbar.italic, () => grille.estItalique());
-  const g3 = groupe();
-  bouton(g3, 'format:align-left', AlignLeft, fr.sheet.toolbar.alignLeft, () => grille.styleActif().a === 'left');
-  bouton(g3, 'format:align-center', AlignCenter, fr.sheet.toolbar.alignCenter, () => grille.styleActif().a === 'center');
-  bouton(g3, 'format:align-right', AlignRight, fr.sheet.toolbar.alignRight, () => grille.styleActif().a === 'right');
-  const g4 = groupe();
-  for (const spécification of [
-    { icône: Baseline, titre: fr.sheet.toolbar.textColor, classe: 'tb-text-color', lire: () => grille.styleActif().c, écrire: (c: string | null) => grille.colorerTexte(c) },
-    { icône: PaintBucket, titre: fr.sheet.toolbar.fillColor, classe: 'tb-fill-color', lire: () => grille.styleActif().f, écrire: (c: string | null) => grille.colorerFond(c) },
-  ]) {
-    const couleur = créerBoutonCouleur({
-      icône: spécification.icône,
-      titre: spécification.titre,
-      classe: spécification.classe,
-      aucune: fr.sheet.toolbar.noColor,
-      autre: fr.sheet.toolbar.otherColor,
-      courante: () => spécification.lire() ?? null,
-      appliquer: spécification.écrire,
-    });
-    àActualiser.push(couleur.refresh);
-    g4.append(couleur.element);
-  }
-  const format = el('select', 'tb-select sh-format');
-  format.title = fr.sheet.toolbar.format;
-  format.setAttribute('aria-label', fr.sheet.toolbar.format);
-  for (const [valeur, libellé] of FORMATS) {
-    const option = el('option', undefined, libellé);
-    option.value = valeur;
-    format.append(option);
-  }
-  format.addEventListener('change', () => {
-    grille.formater(format.value as NumberFormat);
-    grille.focaliser();
-  });
-  àActualiser.push(() => {
-    format.value = grille.styleActif().n ?? 'general';
-  });
-  g4.append(format);
-  const g6 = groupe();
-  bouton(g6, 'sheet:insert-media', Film, fr.sheet.toolbar.media, () => grille.médiaActif() !== undefined);
-  const g5 = groupe();
-  bouton(g5, 'sheet:insert-row', BetweenHorizontalStart, fr.sheet.toolbar.insertRow);
-  bouton(g5, 'sheet:insert-col', BetweenVerticalStart, fr.sheet.toolbar.insertCol);
-  bouton(g5, 'sheet:delete-row', Rows3, fr.sheet.toolbar.deleteRow);
-  bouton(g5, 'sheet:delete-col', Columns3, fr.sheet.toolbar.deleteCol);
-  bouton(g5, 'sheet:clear', Eraser, fr.sheet.toolbar.clear);
-  const recopier = el('button', 'tb-btn');
-  recopier.type = 'button';
-  recopier.title = fr.sheet.toolbar.fillDown;
-  recopier.setAttribute('aria-label', fr.sheet.toolbar.fillDown);
-  recopier.dataset.action = 'sheet:fill-down';
-  recopier.append(icône(ArrowDownToLine));
-  recopier.addEventListener('mousedown', (e) => e.preventDefault());
-  recopier.addEventListener('click', () => grille.recopierVersLeBas());
-  g5.append(recopier);
+  cadre = barre;
 
   // Barre de formule : validation et saut vers une adresse
   entrée.addEventListener('keydown', (e) => {
@@ -282,7 +182,7 @@ export function créerSessionTableur(hôte: HTMLElement, bridge: Bridge, options
     }
   });
 
-  racine.append(barre, barreFormule, grille.element, barreÉtat);
+  racine.append(barre.element, barreFormule, grille.element, barreÉtat);
   hôte.append(racine);
   grille.select({ r: 0, c: 0 }); // montre A1 dans la barre de formule
   contrôleur.startAutosave();
@@ -309,14 +209,6 @@ export function créerSessionTableur(hôte: HTMLElement, bridge: Bridge, options
         break;
       case 'file:save-as':
         await contrôleur.saveAs();
-        break;
-      case 'file:export-xlsx':
-        await contrôleur.exportAs('xlsx');
-        if (moteur.nombreDeMédias) notify({ kind: 'warning', text: fr.sheet.media.notExported });
-        break;
-      case 'file:export-csv':
-        await contrôleur.exportAs('csv');
-        if (moteur.nombreDeMédias) notify({ kind: 'warning', text: fr.sheet.media.notExported });
         break;
       case 'app:save-and-close':
         if (await contrôleur.save()) bridge.closeWindow();
@@ -372,6 +264,12 @@ export function créerSessionTableur(hôte: HTMLElement, bridge: Bridge, options
       case 'sheet:format-eur':
         grille.formater('eur');
         break;
+      default: {
+        const kind = kindDExport(action);
+        if (!kind) break;
+        await contrôleur.exportAs(kind);
+        if (moteur.nombreDeMédias) notify({ kind: 'warning', text: fr.sheet.media.notExported });
+      }
     }
   }
 
@@ -379,7 +277,10 @@ export function créerSessionTableur(hôte: HTMLElement, bridge: Bridge, options
     moteur,
     grille,
     controller: contrôleur,
-    newDocument: () => grille.focaliser(),
+    newDocument(modèle?: Modèle) {
+      if (modèle) contrôleur.openTemplate(modèle);
+      grille.focaliser();
+    },
     async openFile(fichier: OpenedFile) {
       const ouvert = await contrôleur.open(fichier);
       grille.focaliser();
@@ -393,6 +294,7 @@ export function créerSessionTableur(hôte: HTMLElement, bridge: Bridge, options
     handleMenu: gérerMenu,
     dispose: () => {
       fermerLecteur();
+      barre.dispose();
       contrôleur.dispose();
     },
   };

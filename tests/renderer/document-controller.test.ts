@@ -2,13 +2,16 @@ import type { JSONContent } from '@tiptap/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeDocument } from '../../src/formats';
 import { packTto } from '../../src/formats/tto';
-import { DocumentController, type Notice } from '../../src/renderer/document-controller';
+import { DocumentController, type ChoixDeFormat, type Notice } from '../../src/renderer/document-controller';
+import { changerPréférences } from '../../src/renderer/ui/preferences';
+import type { SaveKind } from '../../src/shared/kinds';
 import { sampleDoc } from '../formats/sample-doc';
 import { createFakeBridge } from './fake-bridge';
 
 const VIDE: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] };
 
-function préparer() {
+function préparer(options: { confirmer?: ChoixDeFormat } = {}) {
+  const demandes: { kind: SaveKind; pertes: string[] }[] = [];
   const pont = createFakeBridge();
   let contenu: JSONContent = VIDE;
   const notices: Notice[] = [];
@@ -20,8 +23,12 @@ function préparer() {
     },
     notify: (notice) => notices.push(notice),
     newId: () => 'id-test-0001',
+    confirmerFormat: async (info) => {
+      demandes.push(info);
+      return options.confirmer === undefined ? 'garder' : options.confirmer;
+    },
   });
-  return { pont, contrôleur, notices, doc: () => contenu, écrire: (doc: JSONContent) => (contenu = doc) };
+  return { pont, contrôleur, notices, demandes, doc: () => contenu, écrire: (doc: JSONContent) => (contenu = doc) };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -29,7 +36,7 @@ afterEach(() => vi.useRealTimers());
 describe('document neuf', () => {
   it('commence sans titre et non modifié, et le dit à la fenêtre', () => {
     const { contrôleur, pont } = préparer();
-    expect(contrôleur.state).toEqual({ name: 'Document sans titre', dirty: false, path: null });
+    expect(contrôleur.state).toEqual({ name: 'Document sans titre', dirty: false, path: null, kind: 'tto', saving: false });
     expect(pont.states.at(-1)).toEqual({ id: 'id-test-0001', name: 'Document sans titre', dirty: false, path: null, app: 'text' });
   });
 
@@ -49,21 +56,37 @@ describe('enregistrer', () => {
     const { contrôleur, pont } = préparer();
     contrôleur.markDirty();
     expect(await contrôleur.save()).toBe(true);
-    expect(pont.saves[0]).toMatchObject({ path: null, suggestedName: 'Document sans titre.tto', kind: 'tto' });
+    expect(pont.picks[0].suggestedName).toBe('Document sans titre.tto');
+    expect(pont.picks[0].kinds[0]).toBe('tto');
+    expect(pont.saves[0]).toMatchObject({ path: '/docs/essai.tto', kind: 'tto' });
     expect(String.fromCharCode(pont.saves[0].bytes[0], pont.saves[0].bytes[1])).toBe('PK');
-    expect(contrôleur.state).toEqual({ name: 'essai', dirty: false, path: '/docs/essai.tto' });
+    expect(contrôleur.state).toMatchObject({ name: 'essai', dirty: false, path: '/docs/essai.tto', kind: 'tto' });
     expect(pont.cleared).toEqual(['id-test-0001']);
 
     contrôleur.markDirty();
     await contrôleur.save();
     expect(pont.saves[1].path).toBe('/docs/essai.tto');
+    expect(pont.picks).toHaveLength(1);
   });
 
   it("« Enregistrer sous » redemande toujours où", async () => {
     const { contrôleur, pont } = préparer();
     await contrôleur.save();
+    pont.nextPick = { status: 'picked', path: '/docs/copie.docx', name: 'copie.docx', kind: 'docx' };
+    pont.nextSave = { status: 'saved', path: '/docs/copie.docx', name: 'copie.docx' };
     await contrôleur.saveAs();
-    expect(pont.saves[1].path).toBeNull();
+    expect(pont.picks).toHaveLength(2);
+    expect(pont.saves[1]).toMatchObject({ path: '/docs/copie.docx', kind: 'docx' });
+    expect(contrôleur.state).toMatchObject({ name: 'copie', path: '/docs/copie.docx', kind: 'docx' });
+  });
+
+  it("n'écrit rien si le choix de l'emplacement est annulé", async () => {
+    const { contrôleur, pont } = préparer();
+    pont.nextPick = { status: 'cancelled' };
+    contrôleur.markDirty();
+    expect(await contrôleur.save()).toBe(false);
+    expect(pont.saves).toEqual([]);
+    expect(contrôleur.state.dirty).toBe(true);
   });
 
   it("reste modifié si l'utilisateur annule", async () => {
@@ -116,16 +139,48 @@ describe('ouvrir', () => {
     const ouvert = await contrôleur.open({ path: '/docs/Rapport été.tto', name: 'Rapport été.tto', bytes: packTto(sampleDoc) });
     expect(ouvert).toBe(true);
     expect(doc()).toEqual(sampleDoc);
-    expect(contrôleur.state).toEqual({ name: 'Rapport été', dirty: false, path: '/docs/Rapport été.tto' });
+    expect(contrôleur.state).toMatchObject({ name: 'Rapport été', dirty: false, path: '/docs/Rapport été.tto', kind: 'tto' });
   });
 
-  it('ouvre un .docx sans chemin : Enregistrer proposera un nouveau .tto', async () => {
+  it('ouvre un .docx et enregistre dans ce même .docx', async () => {
     const { contrôleur, pont } = préparer();
     const octets = await encodeDocument('docx', sampleDoc, 'x');
     await contrôleur.open({ path: '/docs/lettre.docx', name: 'lettre.docx', bytes: octets });
-    expect(contrôleur.state).toEqual({ name: 'lettre', dirty: false, path: null });
+    expect(contrôleur.state).toMatchObject({ name: 'lettre', dirty: false, path: '/docs/lettre.docx', kind: 'docx' });
+    pont.nextSave = { status: 'saved', path: '/docs/lettre.docx', name: 'lettre.docx' };
+    contrôleur.markDirty();
+    expect(await contrôleur.save()).toBe(true);
+    expect(pont.picks).toEqual([]);
+    expect(pont.saves[0]).toMatchObject({ path: '/docs/lettre.docx', kind: 'docx' });
+  });
+
+  it("prévient avant d'écrire dans un format qui perd la mise en forme, une seule fois", async () => {
+    const { contrôleur, pont, demandes } = préparer();
+    await contrôleur.open({ path: '/docs/notes.txt', name: 'notes.txt', bytes: new TextEncoder().encode('Bonjour') });
+    expect(contrôleur.state).toMatchObject({ path: '/docs/notes.txt', kind: 'txt' });
+    pont.nextSave = { status: 'saved', path: '/docs/notes.txt', name: 'notes.txt' };
     await contrôleur.save();
-    expect(pont.saves[0]).toMatchObject({ path: null, suggestedName: 'lettre.tto' });
+    await contrôleur.save();
+    expect(demandes).toHaveLength(1);
+    expect(demandes[0].kind).toBe('txt');
+    expect(pont.saves.map((s) => s.kind)).toEqual(['txt', 'txt']);
+  });
+
+  it("n'écrit rien si l'utilisateur renonce au format", async () => {
+    const { contrôleur, pont } = préparer({ confirmer: null });
+    await contrôleur.open({ path: '/docs/notes.txt', name: 'notes.txt', bytes: new TextEncoder().encode('Bonjour') });
+    contrôleur.markDirty();
+    expect(await contrôleur.save()).toBe(false);
+    expect(pont.saves).toEqual([]);
+    expect(contrôleur.state.dirty).toBe(true);
+  });
+
+  it('propose un fichier Text to One quand on choisit le format propre', async () => {
+    const { contrôleur, pont } = préparer({ confirmer: 'propre' });
+    await contrôleur.open({ path: '/docs/notes.txt', name: 'notes.txt', bytes: new TextEncoder().encode('Bonjour') });
+    await contrôleur.save();
+    expect(pont.picks[0]).toEqual({ suggestedName: 'notes.tto', kinds: ['tto'] });
+    expect(pont.saves[0].kind).toBe('tto');
   });
 
   it('signale ce que le fichier Word contient et que Text to One ne reprend pas', async () => {
@@ -143,7 +198,7 @@ describe('ouvrir', () => {
       expect(await contrôleur.open({ path: `/x/${nom}`, name: nom, bytes: new Uint8Array([1, 2, 3]) })).toBe(false);
     }
     expect(doc()).toEqual(sampleDoc);
-    expect(contrôleur.state).toEqual({ name: 'Document sans titre', dirty: true, path: null });
+    expect(contrôleur.state).toMatchObject({ name: 'Document sans titre', dirty: true, path: null });
     expect(notices).toHaveLength(4);
     expect(notices.every((n) => n.kind === 'error')).toBe(true);
     expect(notices[0].text).toMatch(/pas un document Word valide/);
@@ -153,7 +208,7 @@ describe('ouvrir', () => {
   it('ouvre un brouillon récupéré : modifié, sans chemin', async () => {
     const { contrôleur } = préparer();
     await contrôleur.openRecovered('Mon brouillon', packTto(sampleDoc));
-    expect(contrôleur.state).toEqual({ name: 'Mon brouillon', dirty: true, path: null });
+    expect(contrôleur.state).toMatchObject({ name: 'Mon brouillon', dirty: true, path: null, kind: 'tto' });
   });
 });
 
@@ -163,7 +218,7 @@ describe('exporter', () => {
     contrôleur.markDirty();
     expect(await contrôleur.exportAs('docx')).toBe(true);
     expect(pont.saves[0]).toMatchObject({ path: null, suggestedName: 'Document sans titre.docx', kind: 'docx' });
-    expect(contrôleur.state).toEqual({ name: 'Document sans titre', dirty: true, path: null });
+    expect(contrôleur.state).toMatchObject({ name: 'Document sans titre', dirty: true, path: null, kind: 'tto' });
   });
 
   it('exporte en PDF par le processus principal', async () => {
@@ -201,5 +256,46 @@ describe('récupération automatique', () => {
     contrôleur.markDirty();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(pont.recoveries).toHaveLength(1);
+  });
+});
+
+describe('renommer, versions et enregistrement automatique', () => {
+  it('renomme un document neuf sans toucher au disque, et un document enregistré avec son fichier', async () => {
+    const { contrôleur, pont } = préparer();
+    await contrôleur.rename('Mon exposé');
+    expect(contrôleur.state).toMatchObject({ name: 'Mon exposé', path: null });
+    expect(pont.renames).toEqual([]);
+    await contrôleur.save();
+    await contrôleur.rename('Autre nom');
+    expect(pont.renames).toEqual([['/docs/essai.tto', 'Autre nom']]);
+    expect(contrôleur.state).toMatchObject({ name: 'Autre nom', path: '/docs/Autre nom.tto' });
+  });
+
+  it('remet une version précédente à l’écran sans écrire le fichier', async () => {
+    const { contrôleur, pont, doc } = préparer();
+    await contrôleur.save();
+    pont.readVersion = async () => ({ status: 'opened', file: { path: '/docs/essai.tto', name: 'essai.tto', bytes: packTto(sampleDoc) } });
+    expect(await contrôleur.openVersion('1')).toBe(true);
+    expect(doc()).toEqual(sampleDoc);
+    expect(contrôleur.state).toMatchObject({ dirty: true, path: '/docs/essai.tto' });
+    expect(pont.saves).toHaveLength(1);
+  });
+
+  it('enregistre tout seul dans le fichier quand le réglage est actif', async () => {
+    vi.useFakeTimers();
+    changerPréférences({ enregistrementAuto: true });
+    try {
+      const { contrôleur, pont } = préparer();
+      await contrôleur.save();
+      contrôleur.startAutosave(30_000);
+      contrôleur.markDirty();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(pont.saves).toHaveLength(2);
+      expect(contrôleur.state.dirty).toBe(false);
+      expect(pont.recoveries).toEqual([]);
+      contrôleur.dispose();
+    } finally {
+      changerPréférences({ enregistrementAuto: false });
+    }
   });
 });

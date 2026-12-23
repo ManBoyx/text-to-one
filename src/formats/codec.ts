@@ -4,6 +4,8 @@ import type { AppKind, SaveKind } from '../shared/kinds';
 export interface DocumentCodec<Doc> {
   app: AppKind;
   encode(kind: SaveKind, doc: Doc, title: string): Promise<Uint8Array>;
-  /** `native` est vrai pour le format propre de l'application (enregistrable « en place »). */
+  /** `native` est vrai pour le format propre de l'application. `warnings` dit ce qui n'a pas pu être repris. */
   decode(fileName: string, bytes: Uint8Array): Promise<{ doc: Doc; warnings: string[]; native: boolean }>;
+  /** Ce que ce document contient et que ce format ne garde pas, en groupes de mots courts (« les commentaires »). */
+  pertes?(kind: SaveKind, doc: Doc): string[];
 }

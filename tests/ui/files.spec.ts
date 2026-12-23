@@ -21,7 +21,8 @@ test.describe('fichiers', () => {
     await envoyerMenu(page, 'file:save');
     await expect.poll(async () => (await journal(page)).enregistrements.length).toBe(1);
     const j = await journal(page);
-    expect(j.enregistrements[0]).toMatchObject({ path: null, suggestedName: 'Document sans titre.tto', kind: 'tto', signature: 'PK' });
+    expect(j.choix[0].suggestedName).toBe('Document sans titre.tto');
+    expect(j.enregistrements[0]).toMatchObject({ path: '/docs/essai.tto', kind: 'tto', signature: 'PK' });
     await expect.poll(async () => (await journal(page)).états.at(-1)).toMatchObject({ name: 'essai', dirty: false, path: '/docs/essai.tto' });
     expect(j.effacés.length + (await journal(page)).effacés.length).toBeGreaterThan(0);
   });

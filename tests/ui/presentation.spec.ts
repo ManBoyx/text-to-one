@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { nouvelleDiapo, présentationParDéfaut, type SlidesDoc } from '../../src/formats/slides/model';
 import { packSlides } from '../../src/formats/slides/ttp';
 import { PNG_1PX } from '../formats/sample-doc';
-import { envoyerMenu, installerFauxPont, journal } from './fake-bridge';
+import { envoyerMenu, installerFauxPont, journal, choisirDansListe, choisirCouleur, ongletDuRuban, cliquer } from './fake-bridge';
 
 const objets = (page: Page) => page.locator('.stage-canvas .obj');
 const objet = (page: Page, i: number) => objets(page).nth(i);
@@ -83,59 +83,56 @@ test.describe('présentations', () => {
 
   test('insère texte, rectangle, ellipse et met en forme', async ({ page }) => {
     await ouvrirPrésentation(page);
-    await page.locator('[data-action="slides:insert-rect"]').click();
-    await page.locator('[data-action="slides:insert-ellipse"]').click();
-    await page.locator('[data-action="slides:insert-text"]').click();
+    await cliquer(page, '[data-action="slides:insert-rect"]');
+    await cliquer(page, '[data-action="slides:insert-ellipse"]');
+    await cliquer(page, '[data-action="slides:insert-text"]');
     await expect(objets(page)).toHaveCount(5);
     const texte = objet(page, 4);
     await expect(texte).toHaveText('Texte');
-    await page.locator('[data-action="format:bold"]').click();
+    await cliquer(page, '[data-action="format:bold"]');
     await expect(texte).toHaveCSS('font-weight', '700');
-    await page.locator('[data-action="format:italic"]').click();
+    await cliquer(page, '[data-action="format:italic"]');
     await expect(texte).toHaveCSS('font-style', 'italic');
-    await page.locator('[data-action="format:underline"]').click();
+    await cliquer(page, '[data-action="format:underline"]');
     await expect(texte).toHaveCSS('text-decoration-line', 'underline');
-    await page.locator('[data-action="format:align-center"]').click();
+    await cliquer(page, '[data-action="format:align-center"]');
     await expect(texte).toHaveCSS('text-align', 'center');
-    await page.locator('.sl-size').selectOption('48');
+    await choisirDansListe(page, '.sl-size', '48');
     await expect(texte).toHaveCSS('font-size', '48px');
-    await page.locator('.tb-text-color').click();
-    await page.getByRole('button', { name: '#e03131' }).click();
+    await choisirCouleur(page, '.tb-text-color', '#e03131');
     await expect(texte).toHaveCSS('color', 'rgb(224, 49, 49)');
 
     await objet(page, 2).click({ position: { x: 25, y: 10 } }); // près du coin du rectangle : hors du texte, de l'ellipse et des poignées
-    await page.locator('.tb-fill-color').click();
-    await page.getByRole('button', { name: '#2f9e44' }).click();
+    await choisirCouleur(page, '.tb-fill-color', '#2f9e44');
     await expect(objet(page, 2)).toHaveCSS('background-color', 'rgb(47, 158, 68)');
-    await page.locator('.tb-stroke-color').click();
-    await page.getByRole('button', { name: '#000000' }).click();
+    await choisirCouleur(page, '.tb-stroke-color', '#000000');
     await expect(objet(page, 2)).toHaveCSS('border-top-width', '2px');
     await expect(objet(page, 3)).toHaveCSS('border-radius', '50%');
 
     await objet(page, 2).click({ position: { x: 25, y: 10 } });
-    await page.locator('[data-action="slides:bring-front"]').click();
+    await cliquer(page, '[data-action="slides:bring-front"]');
     await expect(objet(page, 4)).toHaveCSS('background-color', 'rgb(47, 158, 68)');
-    await page.locator('[data-action="slides:duplicate-object"]').click();
+    await cliquer(page, '[data-action="slides:duplicate-object"]');
     await expect(objets(page)).toHaveCount(6);
-    await page.locator('[data-action="slides:delete-object"]').click();
+    await cliquer(page, '[data-action="slides:delete-object"]');
     await expect(objets(page)).toHaveCount(5);
   });
 
   test('gère les diapositives : ajouter, dupliquer, ordonner, supprimer, naviguer', async ({ page }) => {
     await ouvrirPrésentation(page);
-    await page.locator('[data-action="slides:new-slide"]').click();
+    await cliquer(page, '[data-action="slides:new-slide"]');
     await expect(page.locator('.thumb')).toHaveCount(2);
     await expect(page.locator('.thumb.is-current')).toHaveAttribute('data-index', '1');
     await expect(objets(page)).toHaveCount(2);
     await expect(objet(page, 0)).toHaveText('Titre');
-    await page.locator('.sl-layout').selectOption('blank');
-    await page.locator('[data-action="slides:new-slide"]').click();
+    await choisirDansListe(page, '.sl-layout', 'blank');
+    await cliquer(page, '[data-action="slides:new-slide"]');
     await expect(objets(page)).toHaveCount(0);
     await expect(page.locator('.status-count')).toHaveText('Diapositive 3 sur 3 · 0 objet');
-    await page.locator('[data-action="slides:move-up"]').click();
+    await cliquer(page, '[data-action="slides:move-up"]');
     await expect(page.locator('.thumb.is-current')).toHaveAttribute('data-index', '1');
     await expect(page.locator('[data-action="slides:move-up"]').first()).toBeEnabled();
-    await page.locator('[data-action="slides:duplicate-slide"]').click();
+    await cliquer(page, '[data-action="slides:duplicate-slide"]');
     await expect(page.locator('.thumb')).toHaveCount(4);
     await page.locator('.thumb').first().click();
     await expect(page.locator('.thumb.is-current')).toHaveAttribute('data-index', '0');
@@ -145,40 +142,40 @@ test.describe('présentations', () => {
     await expect(page.locator('.thumb.is-current')).toHaveAttribute('data-index', '1');
     await page.keyboard.press('PageUp');
     await expect(page.locator('.thumb.is-current')).toHaveAttribute('data-index', '0');
-    await page.locator('[data-action="slides:delete-slide"]').click();
+    await cliquer(page, '[data-action="slides:delete-slide"]');
     await expect(page.locator('.thumb')).toHaveCount(3);
-    for (let i = 0; i < 3; i++) await page.locator('[data-action="slides:delete-slide"]').click();
+    for (let i = 0; i < 3; i++) await cliquer(page, '[data-action="slides:delete-slide"]');
     await expect(page.locator('.thumb')).toHaveCount(1); // il reste toujours au moins une diapositive
     await expect(objets(page)).toHaveCount(0);
   });
 
   test('annule et rétablit', async ({ page }) => {
     await ouvrirPrésentation(page);
-    await page.locator('[data-action="slides:insert-rect"]').click();
+    await cliquer(page, '[data-action="slides:insert-rect"]');
     await expect(objets(page)).toHaveCount(3);
     await page.locator('.stage').focus();
     await page.keyboard.press('Control+z');
     await expect(objets(page)).toHaveCount(2);
     await page.keyboard.press('Control+y');
     await expect(objets(page)).toHaveCount(3);
-    await page.locator('[data-action="edit:undo"]').click();
+    await cliquer(page, '[data-action="edit:undo"]');
     await expect(objets(page)).toHaveCount(2);
-    await page.locator('[data-action="slides:new-slide"]').click();
+    await cliquer(page, '[data-action="slides:new-slide"]');
     await envoyerMenu(page, 'edit:undo');
     await expect(page.locator('.thumb')).toHaveCount(1);
   });
 
   test("change le fond de la diapositive", async ({ page }) => {
     await ouvrirPrésentation(page);
-    await page.locator('.tb-background').click();
-    await page.getByRole('button', { name: '#1971c2' }).click();
+    await ongletDuRuban(page, 'conception');
+    await choisirCouleur(page, '.tb-background', '#1971c2');
     await expect(page.locator('.stage-canvas')).toHaveCSS('background-color', 'rgb(25, 113, 194)');
     await expect(page.locator('.thumb .slide').first()).toHaveCSS('background-color', 'rgb(25, 113, 194)');
   });
 
   test('insère une image choisie sur le disque', async ({ page }) => {
     await ouvrirPrésentation(page);
-    const [choix] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-action="slides:insert-image"]').click()]);
+    const [choix] = await Promise.all([page.waitForEvent('filechooser'), cliquer(page, '[data-action="slides:insert-image"]')]);
     await choix.setFiles({ name: 'point.png', mimeType: 'image/png', buffer: Buffer.from(PNG_1PX.split(',')[1], 'base64') });
     await expect(page.locator('.stage-canvas .obj-image img')).toHaveCount(1);
     await expect(page.locator('.stage-canvas .obj-image img')).toHaveAttribute('src', /^data:image\/png;base64,/);
@@ -187,9 +184,9 @@ test.describe('présentations', () => {
 
   test('présente en plein écran : avancer, reculer, quitter', async ({ page }) => {
     await ouvrirPrésentation(page);
-    await page.locator('[data-action="slides:new-slide"]').click();
+    await cliquer(page, '[data-action="slides:new-slide"]');
     await page.locator('.thumb').first().click();
-    await page.locator('[data-action="slides:present"]').click();
+    await cliquer(page, '[data-action="slides:present"]');
     await expect(page.locator('.present')).toBeVisible();
     await expect(page.locator('.present-count')).toHaveText('1 / 2');
     await expect(page.locator('.present .obj')).toHaveCount(2);
@@ -209,7 +206,7 @@ test.describe('présentations', () => {
 
   test('enregistre en .ttp, exporte en PowerPoint et prépare le PDF', async ({ page }) => {
     await ouvrirPrésentation(page);
-    await page.locator('[data-action="slides:new-slide"]').click();
+    await cliquer(page, '[data-action="slides:new-slide"]');
     await envoyerMenu(page, 'file:save');
     await envoyerMenu(page, 'file:export-pptx');
     await expect.poll(async () => (await journal(page)).enregistrements.length).toBe(2);

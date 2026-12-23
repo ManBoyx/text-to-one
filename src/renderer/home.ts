@@ -1,67 +1,61 @@
-import { FileText, FolderOpen, Presentation, Sheet } from 'lucide';
+import { FolderOpen } from 'lucide';
+import { modèlesDe, type Modèle } from '../modeles';
 import type { Bridge, RecentEntry } from '../shared/bridge';
 import type { AppKind } from '../shared/kinds';
 import { fr } from './fr';
+import { carteVierge, galerieDeModèles, listeDesRécents } from './ui/depart';
 import { el, icône } from './ui/dom';
 
 export interface GestionnairesAccueil {
-  onNew(app: AppKind): void;
+  onNew(app: AppKind, modèle?: Modèle): void;
   onOpen(): void;
   onOpenRecent(entrée: RecentEntry): void;
 }
 
-type Icône = Parameters<typeof icône>[0];
+const FILTRES: [AppKind | 'tout', string][] = [['tout', 'Tous'], ['text', fr.home.text], ['sheet', fr.home.sheet], ['slides', fr.home.slides]];
 
-function carte(icon: Icône, titre: string, indice: string, actif: boolean): HTMLElement {
-  const c = el(actif ? 'button' : 'div', actif ? 'card card-active' : 'card card-soon');
-  if (c instanceof HTMLButtonElement) c.type = 'button';
-  else c.setAttribute('aria-disabled', 'true');
-  const pastille = el('span', 'card-icon');
-  pastille.append(icône(icon, 28));
-  c.append(pastille, el('span', 'card-title', titre), el('span', 'card-hint', indice));
-  if (!actif) c.append(el('span', 'badge', fr.home.soon));
-  return c;
-}
-
+/** L'accueil : créer un document vierge ou à partir d'un modèle, et retrouver les documents récents. */
 export async function montrerAccueil(hôte: HTMLElement, bridge: Bridge, gestionnaires: GestionnairesAccueil): Promise<void> {
   const racine = el('main', 'home');
   const entête = el('header', 'home-header');
-  entête.append(el('h1', 'home-title', fr.app), el('p', 'home-tagline', fr.home.tagline));
-
-  const cartes = el('div', 'home-cards');
-  const texte = carte(FileText, fr.home.text, fr.home.textHint, true);
-  texte.addEventListener('click', () => gestionnaires.onNew('text'));
-  const tableur = carte(Sheet, fr.home.sheet, fr.home.sheetHint, true);
-  tableur.addEventListener('click', () => gestionnaires.onNew('sheet'));
-  const présentations = carte(Presentation, fr.home.slides, fr.home.slidesHint, true);
-  présentations.addEventListener('click', () => gestionnaires.onNew('slides'));
-  cartes.append(texte, tableur, présentations);
-
+  const titres = el('div');
+  titres.append(el('h1', 'home-title', fr.app), el('p', 'home-tagline', fr.home.tagline));
   const ouvrir = el('button', 'btn home-open');
   ouvrir.type = 'button';
   ouvrir.append(icône(FolderOpen, 16), document.createTextNode(` ${fr.home.open}`));
   ouvrir.addEventListener('click', () => gestionnaires.onOpen());
+  entête.append(titres, ouvrir);
+
+  const cartes = el('div', 'home-cards home-vierges');
+  for (const app of ['text', 'sheet', 'slides'] as const) cartes.append(carteVierge(app, () => gestionnaires.onNew(app)));
+
+  const modèles = el('section', 'home-modeles');
+  const têteModèles = el('div', 'home-ligne');
+  const onglets = el('div', 'home-filtres');
+  onglets.setAttribute('role', 'tablist');
+  têteModèles.append(el('h2', 'home-subtitle', fr.home.templates), onglets);
+  const galerie = el('div', 'home-galerie');
+  modèles.append(têteModèles, galerie);
 
   const récents = el('section', 'home-recent');
   récents.append(el('h2', 'home-subtitle', fr.home.recent));
-  racine.append(entête, cartes, ouvrir, récents);
+  racine.append(entête, el('h2', 'home-subtitle', fr.home.create), cartes, modèles, récents);
   hôte.replaceChildren(racine);
 
-  const entrées = await bridge.listRecents().catch((): RecentEntry[] => []);
-  if (!entrées.length) {
-    récents.append(el('p', 'recent-empty', fr.home.noRecent));
-    return;
-  }
-  const liste = el('ul', 'recent-list');
-  for (const entrée of entrées) {
-    const item = el('li');
-    const b = el('button', 'recent-item');
+  const liste = listeDesRécents(bridge, (e) => gestionnaires.onOpenRecent(e)).then((l) => récents.append(l));
+  const tous = (await Promise.all((['text', 'sheet', 'slides'] as const).map((a) => modèlesDe(a).catch((): Modèle[] => [])))).flat();
+  const montrer = (filtre: AppKind | 'tout') => {
+    for (const b of onglets.children) b.setAttribute('aria-selected', String((b as HTMLElement).dataset.filtre === filtre));
+    galerie.replaceChildren(galerieDeModèles(tous.filter((m) => filtre === 'tout' || m.app === filtre), (m) => gestionnaires.onNew(m.app, m)));
+  };
+  for (const [filtre, libellé] of FILTRES) {
+    const b = el('button', 'home-filtre', libellé);
     b.type = 'button';
-    b.title = entrée.path;
-    b.append(el('span', 'recent-name', entrée.name), el('span', 'recent-path', entrée.path));
-    b.addEventListener('click', () => gestionnaires.onOpenRecent(entrée));
-    item.append(b);
-    liste.append(item);
+    b.dataset.filtre = filtre;
+    b.setAttribute('role', 'tab');
+    b.addEventListener('click', () => montrer(filtre));
+    onglets.append(b);
   }
-  récents.append(liste);
+  montrer('tout');
+  await liste;
 }

@@ -1,23 +1,28 @@
 import type { Editor, JSONContent } from '@tiptap/core';
-import { ZoomIn, ZoomOut } from 'lucide';
+import type { Modèle } from '../../modeles';
 import type { Bridge, MenuAction, OpenedFile } from '../../shared/bridge';
 import { DocumentController, type Notice } from '../document-controller';
 import { fr } from '../fr';
 import { askText } from '../ui/dialog';
 import { choisirMédia } from '../ui/media-picker';
 import { ouvrirFormule } from './math-dialog';
-import { el, icône } from '../ui/dom';
+import { créerCadre, type Cadre } from '../ui/cadre';
+import { confirmerFormat } from '../ui/confirmer-format';
+import { el } from '../ui/dom';
+import { préférences, surPréférences } from '../ui/preferences';
+import { créerZoom, zoomerÀLaMolette } from '../ui/zoom';
+import { kindDExport } from '../../shared/bridge';
 import { setTheme } from '../ui/theme';
 import { showNotice } from '../ui/toast';
 import { isEditorAction, runAction, type EditorUi } from './actions';
 import { IMAGE_MAX_BYTES, créerÉditeur, lireEnAdresse } from './create-editor';
 import { créerBarreRecherche } from './find-bar';
-import { créerBarreOutils } from './toolbar';
+import { ongletsTexte } from './ruban-texte';
 
 export interface EditorSession {
   readonly editor: Editor;
   readonly controller: DocumentController;
-  newDocument(): void;
+  newDocument(modèle?: Modèle): void;
   openFile(fichier: OpenedFile): Promise<boolean>;
   openRecovered(id: string, nom: string, octets: Uint8Array): Promise<boolean>;
   handleMenu(action: MenuAction): Promise<void>;
@@ -78,44 +83,9 @@ export function créerSession(hôte: HTMLElement, bridge: Bridge, options: { id?
   // Barre d'état : compteurs et zoom
   const barreÉtat = el('div', 'statusbar');
   const compteur = el('span', 'status-count');
-  const zoomBarre = el('div', 'status-zoom');
-  const boutonZoom = (classe: string, titre: string, contenu: SVGElement): HTMLButtonElement => {
-    const b = el('button', `tb-btn ${classe}`);
-    b.type = 'button';
-    b.title = titre;
-    b.setAttribute('aria-label', titre);
-    b.append(contenu);
-    return b;
-  };
-  const moins = boutonZoom('zoom-out', fr.status.zoomOut, icône(ZoomOut, 16));
-  const plus = boutonZoom('zoom-in', fr.status.zoomIn, icône(ZoomIn, 16));
-  const libellé = el('button', 'zoom-label', '100 %');
-  libellé.type = 'button';
-  libellé.title = fr.status.zoomReset;
-  zoomBarre.append(moins, libellé, plus);
-  barreÉtat.append(compteur, zoomBarre);
-
-  let zoom = 100;
-  const appliquerZoom = () => {
-    feuille.style.setProperty('--zoom', String(zoom / 100));
-    libellé.textContent = `${zoom} %`;
-  };
-  const changerZoom = (changement: number | 'reset') => {
-    zoom = changement === 'reset' ? 100 : Math.min(200, Math.max(50, zoom + changement));
-    appliquerZoom();
-  };
-  moins.addEventListener('click', () => changerZoom(-10));
-  plus.addEventListener('click', () => changerZoom(10));
-  libellé.addEventListener('click', () => changerZoom('reset'));
-  espace.addEventListener(
-    'wheel',
-    (événement) => {
-      if (!événement.ctrlKey) return;
-      événement.preventDefault();
-      changerZoom(événement.deltaY < 0 ? 10 : -10);
-    },
-    { passive: false },
-  );
+  const zoom = créerZoom({ appliquer: (pourcent) => feuille.style.setProperty('--zoom', String(pourcent / 100)) });
+  barreÉtat.append(compteur, zoom.element);
+  zoomerÀLaMolette(espace, () => zoom);
 
   const majCompteur = () => {
     const stockage = éditeur.storage.characterCount as { words(): number; characters(): number };
@@ -126,7 +96,7 @@ export function créerSession(hôte: HTMLElement, bridge: Bridge, options: { id?
     askText: (o) => askText({ ...o, confirm: fr.dialog.ok, cancel: fr.dialog.cancel }),
     pickImage: () => choisirImage(notify),
     openFind: (remplacer) => recherche.open(remplacer),
-    zoom: changerZoom,
+    zoom: (changement) => zoom.changer(changement),
     setTheme,
     notify,
     askMath: ouvrirFormule,
@@ -142,7 +112,6 @@ export function créerSession(hôte: HTMLElement, bridge: Bridge, options: { id?
     éditeur.chain().focus().setNodeSelection(position).run();
     void runAction('insert:math', éditeur, ui);
   };
-  const barreOutils = créerBarreOutils(éditeur, ui);
 
   // Mode concentration : plus que la feuille ; Échap ou le bouton flottant en sortent.
   const sortieConcentration = el('button', 'focus-exit', fr.editor.focusExit);
@@ -158,19 +127,48 @@ export function créerSession(hôte: HTMLElement, bridge: Bridge, options: { id?
     if (e.key === 'Escape' && racine.classList.contains('is-focus') && !recherche.element.contains(e.target as Node)) basculerConcentration();
   });
 
+  let cadre: Cadre | null = null;
   const contrôleur = new DocumentController<JSONContent>({
     bridge,
     getDoc: () => éditeur.getJSON(),
     setDoc: (doc) => remplacerContenu(éditeur, doc),
     notify,
+    confirmerFormat,
     newId: options.id ? () => options.id as string : undefined,
     onState: (état) => {
       racine.dataset.dirty = String(état.dirty);
       racine.dataset.name = état.name;
+      cadre?.montrer(état);
     },
   });
+  const exporterPdf = async () => {
+    recherche.clear(); // les surlignages de recherche ne doivent pas se retrouver dans le PDF
+    await contrôleur.exportPdf();
+  };
+  const barre = créerCadre({
+    app: 'text',
+    bridge,
+    hôte,
+    contrôleur,
+    étiquette: fr.editor.toolbar,
+    onglets: ongletsTexte(éditeur, ui),
+    annuler: { possible: () => éditeur.can().undo(), faire: () => void runAction('edit:undo', éditeur, ui) },
+    rétablir: { possible: () => éditeur.can().redo(), faire: () => void runAction('edit:redo', éditeur, ui) },
+    imprimer: ui.print,
+    exporterPdf: () => void exporterPdf(),
+    informations: () => {
+      const { words, characters } = éditeur.storage.characterCount as { words(): number; characters(): number };
+      return [['Longueur', `${fr.status.words(words())}, ${fr.status.chars(characters())}`]];
+    },
+    focaliser: () => éditeur.commands.focus(),
+  });
+  cadre = barre;
+  éditeur.on('transaction', barre.refresh);
+  const majOrthographe = () => éditeur.view.dom.setAttribute('spellcheck', String(préférences().orthographe));
+  majOrthographe();
+  const désabonner = surPréférences(majOrthographe);
 
-  racine.append(barreOutils.element, recherche.element, espace, barreÉtat, sortieConcentration);
+  racine.append(barre.element, recherche.element, espace, barreÉtat, sortieConcentration);
   hôte.append(racine);
 
   éditeur.on('update', () => {
@@ -187,17 +185,19 @@ export function créerSession(hôte: HTMLElement, bridge: Bridge, options: { id?
 
   const rafraîchir = () => {
     majCompteur();
-    barreOutils.refresh();
+    barre.refresh();
     éditeur.commands.focus('start');
   };
-  appliquerZoom();
   rafraîchir();
   contrôleur.startAutosave();
 
   return {
     editor: éditeur,
     controller: contrôleur,
-    newDocument: rafraîchir,
+    newDocument(modèle) {
+      if (modèle) contrôleur.openTemplate(modèle);
+      rafraîchir();
+    },
     async openFile(fichier) {
       const ouvert = await contrôleur.open(fichier);
       rafraîchir();
@@ -216,30 +216,22 @@ export function créerSession(hôte: HTMLElement, bridge: Bridge, options: { id?
         case 'file:save-as':
           await contrôleur.saveAs();
           break;
-        case 'file:export-docx':
-          await contrôleur.exportAs('docx');
-          break;
-        case 'file:export-html':
-          await contrôleur.exportAs('html');
-          break;
-        case 'file:export-txt':
-          await contrôleur.exportAs('txt');
-          break;
-        case 'file:export-md':
-          await contrôleur.exportAs('md');
-          break;
         case 'file:export-pdf':
-          recherche.clear(); // les surlignages de recherche ne doivent pas se retrouver dans le PDF
-          await contrôleur.exportPdf();
+          await exporterPdf();
           break;
         case 'app:save-and-close':
           if (await contrôleur.save()) bridge.closeWindow();
           break;
-        default:
-          if (isEditorAction(action)) await runAction(action, éditeur, ui);
+        default: {
+          const kind = kindDExport(action);
+          if (kind) await contrôleur.exportAs(kind);
+          else if (isEditorAction(action)) await runAction(action, éditeur, ui);
+        }
       }
     },
     dispose() {
+      désabonner();
+      barre.dispose();
       contrôleur.dispose();
       éditeur.destroy();
     },
