@@ -10,7 +10,7 @@ async function textesDeLaPage(page: import('@playwright/test').Page): Promise<st
   return page.evaluate(() => {
     const textes: string[] = [];
     for (const el of document.querySelectorAll('body *')) {
-      if (el.children.length === 0 && el.textContent?.trim()) textes.push(`texte : ${el.textContent.trim()}`);
+      if (el.children.length === 0 && el.tagName !== 'STYLE' && el.textContent?.trim()) textes.push(`texte : ${el.textContent.trim()}`);
       for (const nom of ['aria-label', 'title', 'placeholder', 'alt']) {
         const valeur = el.getAttribute(nom);
         if (valeur) textes.push(`${nom} : ${valeur}`);
