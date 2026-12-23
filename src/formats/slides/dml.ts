@@ -335,7 +335,7 @@ export function lireParagraphes(txBody: Element | undefined, l: Lecture, niveaux
         const style = lireMorceau(premier(e, 'rPr'), l);
         const field = e.localName === 'fld' ? (type === 'slidenum' ? ('slidenum' as const) : /^datetime/.test(type) ? ('date' as const) : undefined) : undefined;
         const signes = attr(premier(premier(e, 'rPr'), 'sym'), 'typeface') ?? undefined;
-        if (text || field) runs.push(sansVide<Run>({ field, ...style, ...signesLisibles(text.replace(/\v|_x000B_/g, '\n'), style.font, signes) }));
+        if (text || field) runs.push(sansVide<Run>({ field, ...style, ...signesLisibles((field ? '' : text).replace(/\v|_x000B_/g, '\n'), style.font, signes) }));
       } else if (e.localName === 'br') {
         const dernier = runs[runs.length - 1];
         if (dernier && !dernier.field) dernier.text += '\n';

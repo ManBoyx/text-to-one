@@ -259,6 +259,7 @@ class RédacteurOdp {
     const p = placement(o, groupe);
     const id = f.visés.has(o.id) ? ` xml:id="${nomDeStyle(`o_${o.id}`)}" draw:id="${nomDeStyle(`o_${o.id}`)}"` : '';
     const commun = (style = ''): string => `${o.name ? ` draw:name="${échapper(o.name)}"` : ''}${style}${id} draw:layer="${f.couche}"${o.hidden ? ' draw:display="none"' : ''}`;
+    const rôle = (r: string): string => (o.ph && !groupe ? ` presentation:class="${r}" presentation:user-transformed="true"` : '');
     const suite = `${this.action(o)}${o.alt ? `<svg:desc>${échapper(o.alt)}</svg:desc>` : ''}`;
     switch (o.type) {
       case 'shape': return this.forme(o, p, f, commun, suite);
@@ -281,7 +282,7 @@ class RédacteurOdp {
         const rogner = o.crop && taille ? `rect(${[o.crop[1] * taille.height / dy, o.crop[2] * taille.width / dx, o.crop[3] * taille.height / dy, o.crop[0] * taille.width / dx].map((v) => enCm(v * 96)).join(', ')})` : undefined;
         const tr = this.trait(o.stroke, o.opacity ?? 1);
         const style = f.styles.nom('graphic', 'gr', `<style:graphic-properties${attributs({ ...tr.a, 'draw:fill': 'none', ...this.effets(o), 'fo:clip': rogner, 'draw:image-opacity': o.opacity !== undefined && o.opacity < 1 ? `${Math.round(o.opacity * 100)}%` : undefined, 'draw:luminance': o.brightness ? `${o.brightness}%` : undefined, 'draw:contrast': o.contrast ? `${o.contrast}%` : undefined, 'draw:color-mode': o.gray ? 'greyscale' : undefined, 'style:mirror': p.flipH ? 'horizontal' : undefined })}>${tr.dedans}</style:graphic-properties>`, { 'style:parent-style-name': 'standard' });
-        return `<draw:frame${commun(` draw:style-name="${style}"`)} ${this.boîte(p)}><draw:image xlink:href="${image}" ${EN_LIGNE}/>${suite}</draw:frame>`;
+        return `<draw:frame${commun(` draw:style-name="${style}"`)} ${this.boîte(p)}${rôle('graphic')}><draw:image xlink:href="${image}" ${EN_LIGNE}/>${suite}</draw:frame>`;
       }
       case 'media': {
         const fichier = this.médias.son(o.src, 'Media');
@@ -292,12 +293,12 @@ class RédacteurOdp {
         return `<draw:frame${commun(` draw:style-name="${this.aspect(f, {}, {})}"`).replace(/ draw:name="[^"]*"/, '')} draw:name="${échapper(o.title || 'Média')}" ${this.boîte(p)}><draw:plugin xlink:href="${fichier.nom}" ${EN_LIGNE} draw:mime-type="application/vnd.sun.star.media">${params}</draw:plugin>${aperçu ? `<draw:image xlink:href="${aperçu}" ${EN_LIGNE}/>` : ''}${suite}</draw:frame>`;
       }
       case 'table':
-        return `<draw:frame${commun(` draw:style-name="${this.aspect(f, {}, {})}"`)} ${this.boîte(p)}>${this.tableau(o, f)}${suite}</draw:frame>`;
+        return `<draw:frame${commun(` draw:style-name="${this.aspect(f, {}, {})}"`)} ${this.boîte(p)}${rôle('table')}>${this.tableau(o, f)}${suite}</draw:frame>`;
       case 'chart': {
         const nom = `Object ${++this.objets}`;
         this.paquet.ajouter(`${nom}/`, new Uint8Array(), 'application/vnd.oasis.opendocument.chart');
         this.paquet.ajouter(`${nom}/content.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<office:document-content ${ESPACES_ODF} office:version="1.3">${this.graphique(o.chart, o.w, o.h, f.diapo)}</office:document-content>`, 'text/xml');
-        return `<draw:frame${commun(` draw:style-name="${this.aspect(f, {}, {})}"`)} ${this.boîte(p)}><draw:object xlink:href="./${nom}" ${EN_LIGNE}/>${suite}</draw:frame>`;
+        return `<draw:frame${commun(` draw:style-name="${this.aspect(f, {}, {})}"`)} ${this.boîte(p)}${rôle('chart')}><draw:object xlink:href="./${nom}" ${EN_LIGNE}/>${suite}</draw:frame>`;
       }
     }
   }

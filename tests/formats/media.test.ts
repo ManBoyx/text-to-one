@@ -8,7 +8,8 @@ import { SheetEngine } from '../../src/formats/sheet/engine';
 import { MAX_MEDIA } from '../../src/formats/sheet/model';
 import { packSheet, unpackSheet } from '../../src/formats/sheet/tts';
 import { Historique, cloner, type SlidesDoc } from '../../src/formats/slides/model';
-import { exportPptx } from '../../src/formats/slides/pptx';
+import { slidesCodec } from '../../src/formats/slides';
+import { documentVide } from '../../src/formats/slides/themes';
 import { nettoyerPrésentation, packSlides, unpackSlides } from '../../src/formats/slides/ttp';
 import { packTto, unpackTto } from '../../src/formats/tto';
 import { adresseMédiaValide, depuisJsonCompact, enJsonCompact, typeDeMédia } from '../../src/shared/media';
@@ -107,7 +108,7 @@ describe('sons et vidéos dans le texte', () => {
 });
 
 const objetMédia = (id: string, src: string, kind: 'audio' | 'video'): SlidesDoc['slides'][number]['objects'][number] => ({ id, type: 'media', kind, x: 100, y: 100, w: 400, h: 200, src, title: id });
-const présentation = (): SlidesDoc => ({ slides: [{ id: 's1', background: '#ffffff', objects: [objetMédia('m1', MP3, 'audio'), objetMédia('m2', MP4, 'video')] }] });
+const présentation = (): SlidesDoc => ({ ...documentVide(), slides: [{ id: 's1', background: '#ffffff', objects: [objetMédia('m1', MP3, 'audio'), objetMédia('m2', MP4, 'video')] }] });
 
 describe('sons et vidéos dans les présentations', () => {
   it('sont rangés dans media/ du fichier .ttp et relus à l’identique', () => {
@@ -124,11 +125,14 @@ describe('sons et vidéos dans les présentations', () => {
   });
 
   it('export PowerPoint : le son et la vidéo sont intégrés', async () => {
-    const fichiers = unzipSync(await exportPptx(présentation(), 'Essai'));
+    const octets = await slidesCodec.encode('pptx', présentation(), 'Essai');
+    const fichiers = unzipSync(octets);
     const noms = Object.keys(fichiers);
     expect(noms.some((n) => /^ppt\/media\/.*\.mp3$/.test(n))).toBe(true);
     expect(noms.some((n) => /^ppt\/media\/.*\.mp4$/.test(n))).toBe(true);
     expect(strFromU8(fichiers['ppt/slides/slide1.xml'])).toMatch(/audioFile|videoFile/);
+    const relu = (await slidesCodec.decode('x.pptx', octets)).doc.slides[0].objects;
+    expect(relu.map((o) => o.type === 'media' && [o.kind, o.src])).toEqual([['audio', MP3], ['video', MP4]]);
   });
 
   it("dupliquer un objet et annuler ne recopient pas le fichier dans l'historique", () => {

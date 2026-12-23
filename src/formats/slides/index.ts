@@ -10,10 +10,8 @@ function pertes(kind: SaveKind, doc: SlidesDoc): string[] {
   if (kind !== 'odp') return [];
   const objets = doc.slides.flatMap((d) => [...tousLesObjets(d.objects)]);
   const liste: [boolean, string][] = [
-    [doc.slides.some((d) => d.section), 'les sections'],
     [doc.slides.some((d) => d.anims?.some((a) => a.byParagraph)), "l'animation paragraphe par paragraphe"],
-    [objets.some((o) => o.glow || o.reflection), 'les halos et les reflets'],
-    [objets.some((o) => o.type === 'image' && (o.brightness || o.contrast || (o.shape && o.shape !== 'rect'))), 'la découpe et les réglages des images'],
+    [objets.some((o) => o.reflection), 'les reflets'],
   ];
   return liste.filter(([oui]) => oui).map(([, texte]) => texte);
 }
