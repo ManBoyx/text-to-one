@@ -3,6 +3,7 @@ import type { JSONContent } from '@tiptap/core';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { decodeDocument, encodeDocument } from '../../src/formats';
+import { MotDePasseRequis } from '../../src/formats/errors';
 import { PROTÉGEABLES, déprotéger, estProtégé, protéger } from '../../src/formats/protection';
 
 const MOT = 'Été 2026 !';
@@ -36,6 +37,12 @@ describe('fichiers protégés par un mot de passe', () => {
       expect(texteDe((await decodeDocument(nom, (await déprotéger(o, MOT))!)).doc)).toMatch(/^Le secret est bien gardé\./);
     });
   }
+  it('lit un PDF protégé avec son mot de passe', { timeout: 30000 }, async () => {
+    const o = fichier('libreoffice.pdf');
+    await expect(decodeDocument('a.pdf', o)).rejects.toBeInstanceOf(MotDePasseRequis);
+    await expect(decodeDocument('a.pdf', o, 'autre')).rejects.toBeInstanceOf(MotDePasseRequis);
+    expect(texteDe((await decodeDocument('a.pdf', o, 'Ete 2026 !')).doc)).toContain('Le relevé protégé');
+  });
   it('sans mot de passe, la lecture ordinaire dit pourquoi elle échoue', async () => {
     await expect(decodeDocument('libreoffice.docx', fichier('libreoffice.docx'))).rejects.toThrow(/mot de passe/);
     await expect(decodeDocument('libreoffice.odt', fichier('libreoffice.odt'))).rejects.toThrow(/mot de passe/);

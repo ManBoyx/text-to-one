@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { JSONContent } from '@tiptap/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeDocument } from '../../src/formats';
@@ -77,6 +78,12 @@ describe('mot de passe', () => {
     autre.contrôleur.définirMotDePasse(null);
     await autre.contrôleur.save();
     expect(await estProtégé(autre.pont.saves[1].bytes)).toBe(false);
+
+    const pdf = préparer({ mots: ['faux', 'Ete 2026 !'] });
+    const protégé = new Uint8Array(readFileSync('tests/formats/proteges/libreoffice.pdf'));
+    expect(await pdf.contrôleur.open({ path: '/docs/releve.pdf', name: 'releve.pdf', bytes: protégé })).toBe(true);
+    expect(pdf.questions.map((q) => q.refusé)).toEqual([false, true]);
+    expect(pdf.contrôleur.state).toMatchObject({ path: null, protégé: false });
 
     const renonce = préparer({ mots: [null] });
     expect(await renonce.contrôleur.open({ path: '/docs/essai.tto', name: 'essai.tto', bytes })).toBe(false);

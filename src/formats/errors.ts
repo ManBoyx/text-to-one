@@ -5,3 +5,6 @@ export class FormatError extends Error {
     this.name = 'FormatError';
   }
 }
+
+/** Le fichier demande un mot de passe pour être lu, ou celui qu'on a donné n'est pas le bon. */
+export class MotDePasseRequis extends FormatError {}

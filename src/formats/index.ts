@@ -45,12 +45,12 @@ export interface DecodedDocument {
 
 const lireTexte = (octets: Uint8Array) => ({ doc: importerTexteBrut(octets), warnings: [] });
 
-async function lire(nom: string, octets: Uint8Array): Promise<{ doc: JSONContent; warnings: string[] }> {
+async function lire(nom: string, octets: Uint8Array, motDePasse?: string): Promise<{ doc: JSONContent; warnings: string[] }> {
   const extension = extensionDe(nom);
   const genre = signature(octets);
   // Le contenu l'emporte sur l'extension : beaucoup de fichiers « .doc » sont en réalité du RTF, du Word récent ou une page web.
   if (genre === 'cfb') return (await import('./doc-import')).default(octets);
-  if (genre === 'pdf') return (await import('./pdf-import')).default(octets);
+  if (genre === 'pdf') return (await import('./pdf-import')).default(octets, motDePasse);
   if (genre === 'rtf') return importerRtf(octets);
   if (genre === 'zip') {
     if (extension === 'epub') return importerEpub(octets);
@@ -83,11 +83,11 @@ function décoderPage(octets: Uint8Array): string {
 }
 
 /** Ouvre un fichier d'après son contenu et son extension ; lève une FormatError au message clair sinon. */
-export async function decodeDocument(fileName: string, bytes: Uint8Array): Promise<DecodedDocument> {
+export async function decodeDocument(fileName: string, bytes: Uint8Array, motDePasse?: string): Promise<DecodedDocument> {
   if (extensionDe(fileName) === 'tto') return { doc: unpackTto(bytes), warnings: [], native: true };
   if (!bytes.length && ['txt', 'text', 'log', 'md', 'markdown', 'html', 'htm'].includes(extensionDe(fileName))) return { ...lireTexte(bytes), native: false };
   try {
-    return { ...(await lire(fileName, bytes)), native: false };
+    return { ...(await lire(fileName, bytes, motDePasse)), native: false };
   } catch (erreur) {
     if (erreur instanceof FormatError) throw erreur;
     console.error(erreur);

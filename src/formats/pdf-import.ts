@@ -1,7 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
 import { bandeVide, nettoyerPage, pageParDéfaut, type Bande } from '../shared/mise-en-page';
 import { regrouper } from './apparence';
-import { FormatError } from './errors';
+import { FormatError, MotDePasseRequis } from './errors';
 import { bytesToDataUrl } from './images';
 import { adresseSûre, assemblerListes, enDocument, fusionnerTextes, type BlocÀPlat } from './listes';
 
@@ -30,16 +30,16 @@ interface PageLue { largeur: number; hauteur: number; lignes: Ligne[]; images: I
 
 const PAGES_MAX = 1500;
 
-export default async function importerPdf(octets: Uint8Array): Promise<{ doc: Noeud; warnings: string[] }> {
+export default async function importerPdf(octets: Uint8Array, motDePasse?: string): Promise<{ doc: Noeud; warnings: string[] }> {
   const [pdfjs, travailleur] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.mjs')]);
   // La lecture se fait ici même, sans fichier de travail à part : la page n'a le droit de charger que ses propres scripts.
   (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = travailleur;
-  const tâche = pdfjs.getDocument({ data: octets.slice(), isEvalSupported: false, disableFontFace: true, fontExtraProperties: true, verbosity: 0 } as Parameters<typeof pdfjs.getDocument>[0]);
+  const tâche = pdfjs.getDocument({ data: octets.slice(), password: motDePasse, isEvalSupported: false, disableFontFace: true, fontExtraProperties: true, verbosity: 0 } as Parameters<typeof pdfjs.getDocument>[0]);
   let pdf: Awaited<typeof tâche.promise>;
   try {
     pdf = await tâche.promise;
   } catch (erreur) {
-    if ((erreur as Error).name === 'PasswordException') throw new FormatError('Ce PDF est protégé par un mot de passe.');
+    if ((erreur as Error).name === 'PasswordException') throw new MotDePasseRequis('Ce PDF est protégé par un mot de passe.');
     throw new FormatError("Ce fichier n'est pas un PDF valide, ou il est abîmé.");
   }
   try {

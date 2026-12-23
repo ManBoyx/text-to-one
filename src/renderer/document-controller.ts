@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/core';
 import type { DocumentCodec } from '../formats/codec';
 import { FormatError, textCodec } from '../formats';
+import { MotDePasseRequis } from '../formats/errors';
 import type { Modèle } from '../modeles';
 import type { Bridge, OpenedFile, SaveOutcome } from '../shared/bridge';
 import { KIND_INFO, NATIVE_KIND, SAVE_KINDS, kindForFileName, type AppKind, type SaveKind } from '../shared/kinds';
@@ -102,7 +103,9 @@ export class DocumentController<Doc = JSONContent> {
     try {
       const ouvert = await this.déverrouiller(fichier.name, fichier.bytes);
       if (!ouvert) return false;
-      const { doc, warnings, native } = await this.codec.decode(fichier.name, ouvert.octets);
+      const lu = await this.décoder(fichier.name, ouvert.octets);
+      if (!lu) return false;
+      const { doc, warnings, native } = lu;
       this.deps.setDoc(doc);
       this.motDePasse = ouvert.motDePasse;
       // Un format qu'on ne sait pas réécrire (.doc, .pdf…) n'a pas de chemin : Enregistrer proposera un nouveau fichier.
@@ -132,12 +135,30 @@ export class DocumentController<Doc = JSONContent> {
       const clair = connu === null ? null : await déprotéger(octets, connu);
       if (clair) return { octets: clair, motDePasse: connu === MOT_DE_PASSE_D_EXCEL ? null : connu };
     }
-    const demander = this.deps.demanderMotDePasse ?? (await import('./ui/mot-de-passe')).demanderMotDePasse;
     for (let refusé = false; ; refusé = true) {
-      const motDePasse = await demander({ nom, refusé });
+      const motDePasse = await this.demander(nom, refusé);
       if (motDePasse === null) return null;
       const clair = await déprotéger(octets, motDePasse);
       if (clair) return { octets: clair, motDePasse };
+    }
+  }
+
+  private async demander(nom: string, refusé: boolean): Promise<string | null> {
+    return (this.deps.demanderMotDePasse ?? (await import('./ui/mot-de-passe')).demanderMotDePasse)({ nom, refusé });
+  }
+
+  /** Lit le document ; un PDF protégé ne se déchiffre qu'à la lecture, d'où cette seconde demande. */
+  private async décoder(nom: string, octets: Uint8Array): Promise<Awaited<ReturnType<DocumentCodec<Doc>['decode']>> | null> {
+    let motDePasse: string | undefined;
+    for (let refusé = false; ; refusé = true) {
+      try {
+        return await this.codec.decode(nom, octets, motDePasse);
+      } catch (erreur) {
+        if (!(erreur instanceof MotDePasseRequis)) throw erreur;
+      }
+      const réponse = await this.demander(nom, refusé);
+      if (réponse === null) return null;
+      motDePasse = réponse;
     }
   }
 
