@@ -97,7 +97,7 @@ describe('remplacement du fichier AppImage', () => {
     const progrès: number[] = [];
     await remplacerAppImage(fichier(), cible, (f) => progrès.push(f), serveur());
     expect(await fs.readFile(cible)).toEqual(NOUVEAU);
-    expect((await fs.stat(cible)).mode & 0o111).not.toBe(0);
+    if (process.platform !== 'win32') expect((await fs.stat(cible)).mode & 0o111).not.toBe(0); // Windows n'a pas de droit d'exécution
     expect(progrès.at(-1)).toBe(1);
     expect(await fs.readdir(dossier)).toEqual(['Text-to-One-1.0.0.AppImage']); // pas de reste
   });

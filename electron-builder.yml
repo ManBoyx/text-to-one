@@ -35,6 +35,9 @@ linux:
   icon: build/icon.png
   synopsis: Suite bureautique libre
   description: Text to One réunit un traitement de texte, un tableur et un logiciel de présentations, avec import et export Word, Excel et PowerPoint.
+# Lanceur AppImage récent : l'ancien exige libfuse2, absente d'une Ubuntu neuve depuis la 22.04.
+toolsets:
+  appimage: 1.0.3
 appImage:
   artifactName: Text-to-One-${version}.${ext}
 deb:

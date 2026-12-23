@@ -57,6 +57,31 @@ jobs:
           if-no-files-found: ignore
           path: captures
 
+  linux-recent:
+    name: Essai sur Ubuntu 24.04
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux
+          path: release
+      - name: Outils pour l'affichage virtuel
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick
+      - name: Essayer le deb et l'AppImage
+        run: .github/essais/linux.sh "$(node -p "require('./package.json').version")" release captures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: captures-linux-recent
+          retention-days: 7
+          if-no-files-found: ignore
+          path: captures
+
   windows:
     name: Windows (installateur et zip)
     runs-on: windows-2025
@@ -94,7 +119,7 @@ jobs:
 
   publication:
     name: Rassembler les fichiers
-    needs: [linux, windows]
+    needs: [linux, linux-recent, windows]
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:

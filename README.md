@@ -54,6 +54,7 @@ Tout est en français : les menus, l'interface, les noms de fonctions du tableur
 Les installateurs sont dans la page [Releases](../../releases) :
 
 - **Windows** : `Text-to-One-Installation-x.y.z.exe`. Windows affichera « éditeur inconnu » : le programme n'est pas signé (la signature est payante). Clique sur « Informations complémentaires » puis « Exécuter quand même ».
+- **Windows, sans installer** : `Text-to-One-x.y.z-Windows.zip` ; décompresse-le puis lance `Text to One.exe`.
 - **Linux** : `Text-to-One-x.y.z.AppImage` (rends-le exécutable puis lance-le) ou `text-to-one_x.y.z_amd64.deb` (`sudo apt install ./text-to-one_x.y.z_amd64.deb`).
 
 ### Mises à jour
