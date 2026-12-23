@@ -10,6 +10,7 @@ import { attr, attrNombre, descendants, enfants, estOui, premier } from '../xml'
 import { CLÉS_DE_COULEUR, nuancer, type CléDeCouleur, type Thème } from './couleurs';
 import { DEGRÉ, enPx, fondDeThème, lireCorps, lireCouleurDml, lireEffets, lireFond, lireImage, lireLien, lireMise, lireNiveaux, lireParagraphes, lireStyle, lireTrait, perdre, type Effets, type Lecture } from './dml';
 import { INVITES } from './dispositions-lues';
+import { animationDe, CÔTÉS_D_ANIMATION } from './pptx-timing';
 import { lireTracéLibre } from './geometrie';
 import { NIVEAU_DE_BASE, aspectDeCellule, traitCommun } from './heritage';
 import { estVideTexte, forme, nouvelId, sansVide, texteDe, tousLesObjets, type Anim, type AnimEffect, type Borders, type Cell, type Fill, type GroupObject, type ImageObject, type LevelStyle, type MediaObject, type Place, type Placeholder, type ShapeObject, type Slide, type SlideLayout, type SlideObject, type SlidesDoc, type Stroke, type TableLook, type TableObject, type TextLayout, type Transition, type TransitionType } from './model';
@@ -400,9 +401,6 @@ function lireTransition(racine: Element): Transition | undefined {
   return t.type || t.after !== undefined || t.noClick ? t : undefined;
 }
 
-const ENTRÉES: Record<number, AnimEffect> = { 1: 'appear', 2: 'fly', 3: 'split', 10: 'fade', 16: 'split', 22: 'wipe', 23: 'zoom', 26: 'bounce', 31: 'zoom', 42: 'float', 47: 'float', 37: 'float', 53: 'zoom', 12: 'fly', 18: 'wipe', 21: 'wipe', 45: 'zoom', 49: 'spin' };
-const ACCENTS: Record<number, AnimEffect> = { 6: 'grow', 8: 'spin', 26: 'pulse', 32: 'teeter', 35: 'blink', 1: 'color', 3: 'color', 7: 'color', 19: 'color', 21: 'color', 27: 'color' };
-const CÔTÉS: Record<number, Anim['dir']> = { 1: 'u', 2: 'r', 4: 'd', 8: 'l', 3: 'r', 6: 'd', 9: 'u', 12: 'l' };
 function lireAnimations(racine: Element, noms: Map<string, string>, connus: Set<string>, l: Lecture): Anim[] {
   const anims: Anim[] = [];
   const paragraphes = new Set(descendants(premier(racine, 'timing', 'bldLst'), 'bldP').filter((b) => /^(p|cust)$/.test(attr(b, 'build') ?? '')).map((b) => attr(b, 'spid') ?? ''));
@@ -422,10 +420,10 @@ function lireAnimations(racine: Element, noms: Map<string, string>, connus: Set<
     const précédente = anims[anims.length - 1];
     if (parParagraphe && précédente?.target === target && précédente.kind === kind && précédente.byParagraph) continue;
     const n = attrNombre(c, 'presetID') ?? 1;
-    const effect = classe === 'path' ? 'float' : (kind === 'emph' ? ACCENTS[n] : ENTRÉES[n]) ?? (kind === 'emph' ? 'pulse' : 'fade');
+    const effect = classe === 'path' ? 'float' : animationDe(kind, n);
     const durées = descendants(premier(c, 'childTnLst'), 'cTn').map((x) => attrNombre(x, 'dur') ?? 0).filter((d) => d > 1);
     const délai = attrNombre(premier(c, 'stCondLst', 'cond'), 'delay');
-    anims.push(sansVide<Anim>({ id: nouvelId(), target, kind, effect, dir: /^(fly|wipe|float)$/.test(effect) ? (CÔTÉS[attrNombre(c, 'presetSubtype') ?? 0] ?? (effect === 'float' ? 'd' : 'd')) : undefined, trigger: déclenche === 'clickEffect' ? 'click' : déclenche === 'withEffect' ? 'with' : 'after', duration: durées.length ? Math.min(60000, Math.max(...durées)) : 500, delay: délai || undefined, byParagraph: parParagraphe && paragraphes.has(spid) ? true : parParagraphe || undefined }));
+    anims.push(sansVide<Anim>({ id: nouvelId(), target, kind, effect, dir: /^(fly|wipe|float)$/.test(effect) ? (CÔTÉS_D_ANIMATION[attrNombre(c, 'presetSubtype') ?? 0] ?? (effect === 'float' ? 'd' : 'd')) : undefined, trigger: déclenche === 'clickEffect' ? 'click' : déclenche === 'withEffect' ? 'with' : 'after', duration: durées.length ? Math.min(60000, Math.max(...durées)) : 500, delay: délai || undefined, byParagraph: parParagraphe && paragraphes.has(spid) ? true : parParagraphe || undefined }));
   }
   return anims;
 }

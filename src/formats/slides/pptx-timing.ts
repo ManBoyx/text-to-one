@@ -89,3 +89,12 @@ export function écrireAnimations(anims: Anim[], numéros: Map<string, number>, 
   const construits = [...new Map(connues.filter((a) => a.kind !== 'emph' && paragraphes(a.target)).map((a) => [a.target, a])).values()].map((a) => `<p:bldP spid="${numéros.get(a.target)}" grpId="0"${a.byParagraph ? ' build="p"' : ' animBg="1"'}/>`).join('');
   return `<p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst>${suite}${lecteurs}</p:childTnLst></p:cTn></p:par></p:tnLst>${construits ? `<p:bldLst>${construits}</p:bldLst>` : ''}</p:timing>`;
 }
+
+// ---------- Lecture ----------
+
+const ENTRÉES_LUES: Record<number, AnimEffect> = { 1: 'appear', 2: 'fly', 3: 'split', 10: 'fade', 16: 'split', 22: 'wipe', 23: 'zoom', 26: 'bounce', 31: 'zoom', 42: 'float', 47: 'float', 37: 'float', 53: 'zoom', 12: 'fly', 18: 'wipe', 21: 'wipe', 45: 'zoom', 49: 'spin' };
+const ACCENTS_LUS: Record<number, AnimEffect> = { 6: 'grow', 8: 'spin', 26: 'pulse', 32: 'teeter', 35: 'blink', 1: 'color', 3: 'color', 7: 'color', 19: 'color', 21: 'color', 27: 'color' };
+/** L'effet que désigne un numéro de PowerPoint ; les moins courants deviennent le plus proche des nôtres. */
+export const animationDe = (kind: Anim['kind'], n: number): AnimEffect => (kind === 'emph' ? (ACCENTS_LUS[n] ?? 'pulse') : (ENTRÉES_LUES[n] ?? 'fade'));
+/** Le côté d'où vient un objet, d'après sa variante. */
+export const CÔTÉS_D_ANIMATION: Record<number, Anim['dir']> = { 1: 'u', 2: 'r', 4: 'd', 8: 'l', 3: 'r', 6: 'd', 9: 'u', 12: 'l' };

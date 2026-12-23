@@ -10,6 +10,7 @@ import { signature } from '../signature';
 import { attr, attrNombre, descendants, enfants, premier } from '../xml';
 import { CLÉS_DE_COULEUR, enHex, type Thème } from './couleurs';
 import { DispositionsLues, INVITES, prendrePlace, type MaîtreLu } from './dispositions-lues';
+import { CLÉS_DE_LETTRES, CLÉS_DE_PARAGRAPHE, écart, étendue } from './ecarts';
 import { NIVEAU_DE_BASE, styleDeNiveau } from './heritage';
 import { MAX_OBJECTS, MAX_SLIDES, estVideTexte, nouvelId, sansVide, type Anim, type AnimEffect, type Borders, type Cell, type Direction, type Fill, type ImageObject, type LevelStyle, type MediaObject, type Paragraph, type Place, type Run, type RunStyle, type ShapeObject, type Slide, type SlideLayout, type SlideObject, type SlidesDoc, type Stroke, type TableObject, type TextBody, type TextLayout, type Transition } from './model';
 import { CÔTÉS_ODF, EFFETS_ODF, RÔLES, TRANSITIONS_ODF, retourner } from './odp-commun';
@@ -55,30 +56,6 @@ function boîteDe(e: Element, hauteurSiRien = 0): Boîte {
   if (!t) return { x: r2(x), y: r2(y), w: r2(w), h: r2(h) };
   const b = transformer(t, w, h);
   return { ...b, x: r2(b.x + x), y: r2(b.y + y) };
-}
-
-/** Le rectangle droit qui contient un objet, même tourné. */
-function étendue(o: SlideObject): [number, number, number, number] {
-  const a = ((o.rot ?? 0) * Math.PI) / 180;
-  const [c, s] = [Math.abs(Math.cos(a)), Math.abs(Math.sin(a))];
-  const [w, h] = [o.w * c + o.h * s, o.w * s + o.h * c];
-  const [cx, cy] = [o.x + o.w / 2, o.y + o.h / 2];
-  return [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2];
-}
-
-const CLÉS_DE_LETTRES = ['font', 'size', 'bold', 'italic', 'underline', 'strike', 'color', 'highlight', 'script', 'caps', 'spacing'] as const;
-const CLÉS_DE_PARAGRAPHE = ['align', 'bullet', 'margin', 'indent', 'line', 'lineExact', 'before', 'after', 'rtl'] as const;
-/** Ce qu'il faut écrire pour passer de ce qui est hérité à ce qui est voulu. */
-function écart<T extends object, K extends keyof T>(voulu: T, hérité: Partial<T>, clés: readonly K[]): Partial<T> {
-  const r: Partial<T> = {};
-  for (const k of clés) {
-    if (JSON.stringify(voulu[k]) === JSON.stringify(hérité[k])) continue;
-    if (voulu[k] !== undefined) r[k] = voulu[k];
-    else if (typeof hérité[k] === 'boolean') r[k] = false as T[K];
-    else if (k === 'bullet' && hérité[k]) r[k] = null as T[K];
-    else if (k === 'spacing' && hérité[k]) r[k] = 0 as T[K];
-  }
-  return r;
 }
 
 interface Maître extends MaîtreLu {
