@@ -4,7 +4,8 @@ import type { StylesDuDocument } from '../shared/styles-texte';
 import { attributsDe, bordureDe, marquesDe, reprendreTitreDeSommaire, paragrapheDeStyle, regrouper, styleConnu, styleDe, type Paragraphe, type Texte } from './apparence';
 import { FormatError } from './errors';
 import { symbole } from './symboles';
-import { bytesToDataUrl } from './images';
+import { dessinDeBloc } from './dessins/metafichiers';
+import { bytesToDataUrl, dataUrlToBytes } from './images';
 import { PROTÉGÉ } from './ooxml/paquet';
 import { adresseSûre, assemblerListes, enDocument, formeDePuce, fusionnerTextes, imagesIgnorées, type BlocÀPlat } from './listes';
 
@@ -843,7 +844,7 @@ function date(n: number): string {
   return `${a}-${[m, j].map((x) => String(x).padStart(2, '0')).join('-')}T${[h, min].map((x) => String(x).padStart(2, '0')).join(':')}:00`;
 }
 
-/** Cherche une image PNG, JPEG ou GIF dans un bloc de dessin Office (même rangement dans .doc et .ppt). */
+/** Cherche une image dans un bloc de dessin Office (même rangement dans .doc et .ppt) ; les vieux dessins sont refaits en SVG. */
 export function chercherImage(o: Uint8Array, début: number, fin: number): { octets: Uint8Array; type: string } | null {
   const v = vue(o);
   let i = début;
@@ -857,7 +858,8 @@ export function chercherImage(o: Uint8Array, début: number, fin: number): { oct
       for (const [mime, signature] of [['image/png', [0x89, 0x50, 0x4e, 0x47]], ['image/jpeg', [0xff, 0xd8, 0xff]]] as const) {
         for (let k = contenu + 16; k < Math.min(bout, contenu + 40); k++) if (signature.every((s, x) => o[k + x] === s)) return { octets: o.slice(k, bout), type: mime };
       }
-      return null;
+      const refait = dataUrlToBytes(dessinDeBloc(o, contenu, bout, genre >> 4, type) ?? '');
+      return refait && { octets: refait.bytes, type: refait.mime };
     }
     i = contenu + taille;
   }

@@ -8,6 +8,8 @@ import {
 } from 'docx';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { dataUrlToBytes, readImageSize } from './images';
+import { formeDe } from '../shared/formes';
+import { cadreDeForme, nettoyerForme, type FormeDeTexte } from '../shared/formes-texte';
 import { nettoyerGraphique, type Graphique } from '../shared/graphiques';
 import { genreDeAdresse } from '../shared/media';
 import { estVide, nettoyerCommentaires, nettoyerPage, type Bande, type Commentaire, type MiseEnPage } from '../shared/mise-en-page';
@@ -15,6 +17,7 @@ import { STYLES, listeDesStyles, miseEnForme, nettoyerStyles, type MiseEnFormeDe
 import { LÉGENDE, ancreDuLien, nomDAncre } from '../shared/renvois';
 import { entréesDuSommaire } from '../shared/toc';
 import { formuleEnWord } from './math-docx';
+import { hexOoxml } from './ooxml/couleurs';
 import { classeurDeGraphique } from './ooxml/classeur-graphique';
 import { TYPE_PARTIE_GRAPHIQUE, écrireGraphique } from './ooxml/graphique';
 import { NS_RELATIONS } from './ooxml/paquet';
@@ -62,6 +65,7 @@ class Contexte {
   private compteur = 0;
   readonly notes: string[] = [];
   readonly graphiques: Graphique[] = [];
+  readonly formes: { forme: FormeDeTexte; largeur: number; hauteur: number }[] = [];
   readonly page: MiseEnPage;
   readonly styles: StylesDuDocument;
   readonly commentaires: Record<string, Commentaire>;
@@ -198,7 +202,9 @@ function imageWord(noeud: Noeud, ctx: Contexte): EnLigne {
   const LARGEUR_MAX_IMAGE = Math.max(50, Math.round(ctx.largeurUtile));
   const graphique = nettoyerGraphique(noeud.attrs?.graphique);
   // L'image d'un graphique ne fait que tenir sa place : le vrai graphique la remplace à la fin.
-  const décodée = dataUrlToBytes(graphique ? POINT : String(noeud.attrs?.src ?? ''));
+  const forme = graphique ? null : nettoyerForme(noeud.attrs?.forme);
+  const src = String(noeud.attrs?.src ?? '');
+  const décodée = dataUrlToBytes(graphique || (forme && src.startsWith('data:image/svg')) ? POINT : src);
   const type = décodée ? TYPES_IMAGE[décodée.mime] : undefined;
   if (!décodée || !type) return new TextRun('[image non prise en charge]');
   const naturelle = (graphique ? { width: 480, height: 288 } : readImageSize(décodée.bytes)) ?? { width: 300, height: 200 };
@@ -223,7 +229,7 @@ function imageWord(noeud: Noeud, ctx: Contexte): EnLigne {
       : {}),
     data: décodée.bytes,
     transformation: { width: largeur, height: hauteur },
-    altText: { name: graphique ? `Graphique ${ctx.graphiques.push(graphique)}` : 'image', description: String(noeud.attrs?.alt ?? ''), title: '' },
+    altText: { name: graphique ? `Graphique ${ctx.graphiques.push(graphique)}` : forme ? `Forme ${ctx.formes.push({ forme, largeur, hauteur })}` : 'image', description: String(noeud.attrs?.alt ?? ''), title: '' },
   });
 }
 
@@ -605,6 +611,30 @@ function poserGraphiques(octets: Uint8Array, graphiques: Graphique[]): Uint8Arra
   return zipSync(fichiers, { level: 6 });
 }
 
+/** Les formes deviennent de vraies formes de Word ; leur image reste à côté, pour les logiciels qui ne les dessinent pas. */
+function poserFormes(octets: Uint8Array, formes: Contexte['formes']): Uint8Array {
+  const fichiers: Record<string, Uint8Array> = unzipSync(octets);
+  const emu = (px: number): number => Math.round(px * 9525);
+  const plein = (c: string | null): string => (c ? `<a:solidFill><a:srgbClr val="${hexOoxml(c)}"/></a:solidFill>` : '<a:noFill/>');
+  let doc = strFromU8(fichiers['word/document.xml']);
+  formes.forEach(({ forme: f, largeur, hauteur }, i) => {
+    const c = cadreDeForme(f, largeur, hauteur);
+    const taille = `cx="${emu(c.l)}" cy="${emu(c.h)}"`;
+    const noms = formeDe(f.id).adj.length === 1 ? ['adj'] : formeDe(f.id).adj.map((_, k) => `adj${k + 1}`);
+    const lignes = f.texte.split('\n').map((l) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:color w:val="${hexOoxml(f.encre)}"/><w:sz w:val="${Math.round(f.taille * 2)}"/></w:rPr><w:t xml:space="preserve">${échapper(l)}</w:t></w:r></w:p>`).join('');
+    const dessin =
+      '<a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr/>' +
+      `<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${taille}/></a:xfrm><a:prstGeom prst="${formeDe(f.id).id}"><a:avLst>${(f.adj ?? []).slice(0, noms.length).map((v, k) => `<a:gd name="${noms[k]}" fmla="val ${Math.round(v)}"/>`).join('')}</a:avLst></a:prstGeom>${plein(f.fond)}<a:ln w="${emu(f.epaisseur)}">${plein(f.trait)}${f.bouts === 'debut' || f.bouts === 'deux' ? '<a:headEnd type="triangle"/>' : ''}${f.bouts === 'fin' || f.bouts === 'deux' ? '<a:tailEnd type="triangle"/>' : ''}</a:ln></wps:spPr>` +
+      `${f.texte ? `<wps:txbx><w:txbxContent>${lignes}</w:txbxContent></wps:txbx>` : ''}<wps:bodyPr lIns="57150" tIns="28575" rIns="57150" bIns="28575" anchor="ctr"/></wps:wsp></a:graphicData>`;
+    doc = doc.replace(new RegExp(`<w:drawing>(?:(?!</w:drawing>)[\\s\\S])*?\\bname="Forme ${i + 1}"[\\s\\S]*?</w:drawing>`), (image) => {
+      const vraie = image.replace(/<a:graphicData\b[\s\S]*<\/a:graphicData>/, () => dessin).replace(/(<wp:extent) [^>]*\/>/, `$1 ${taille}/>`);
+      return `<mc:AlternateContent><mc:Choice Requires="wps">${vraie}</mc:Choice><mc:Fallback>${image}</mc:Fallback></mc:AlternateContent>`;
+    });
+  });
+  fichiers['word/document.xml'] = strToU8(doc);
+  return zipSync(fichiers, { level: 6 });
+}
+
 /** Produit un fichier .docx avec sa mise en page, ses styles, ses notes, ses commentaires et ses modifications suivies. */
 export async function exportDocx(doc: Noeud, titre = ''): Promise<Uint8Array> {
   const ctx = new Contexte(doc);
@@ -659,5 +689,6 @@ export async function exportDocx(doc: Noeud, titre = ''): Promise<Uint8Array> {
   });
   let octets: Uint8Array = new Uint8Array(await Packer.toArrayBuffer(document));
   if (ctx.graphiques.length) octets = poserGraphiques(octets, ctx.graphiques);
+  if (ctx.formes.length) octets = poserFormes(octets, ctx.formes);
   return page.filigrane ? ajouterFiligrane(octets, page.filigrane) : octets;
 }

@@ -234,7 +234,15 @@ export function dessinWindows(octets: Uint8Array, bornes: number[] | null = null
   }
 }
 
-/** Un dessin rangé dans un fichier .ppt : sa boîte porte ses bornes, et son contenu est le plus souvent compressé. */
+const faits = new WeakMap<Uint8Array, string | null>();
+/** Un vieux dessin (EMF, WMF, PICT) rangé dans un document, refait une seule fois en SVG ; rien pour un autre fichier. */
+export function dessinDuFichier(chemin: string, octets: Uint8Array | undefined): string | null {
+  if (!octets || !/(\.(emf|wmf|emz|wmz|pict|pct)|ObjectReplacements\/[^/]+)$/i.test(chemin)) return null;
+  if (!faits.has(octets)) faits.set(octets, /pi?ct$/i.test(chemin) ? dessinPict(octets) : dessinWindows(octets));
+  return faits.get(octets)!;
+}
+
+/** Un dessin rangé dans un fichier .doc ou .ppt : sa boîte porte ses bornes, et son contenu est le plus souvent compressé. */
 export function dessinDeBloc(o: Uint8Array, a: number, b: number, rang: number, type: number): string | null {
   const l = new Lecteur(o);
   const d = a + (rang & 1 ? 32 : 16);

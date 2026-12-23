@@ -558,3 +558,51 @@ test.describe('objets', () => {
     await expect(page.locator('.statistiques')).toContainText('Mots4');
   });
 });
+
+test.describe('graphiques et formes', () => {
+  const image = (page: Page) => page.locator('.document img[src]');
+  const dessin = async (page: Page): Promise<string> => page.evaluate(() => new TextDecoder().decode(Uint8Array.from(atob((document.querySelector('.document img[src]') as HTMLImageElement).src.split(',')[1]), (c) => c.charCodeAt(0))));
+
+  test('insère un graphique, le modifie par un double-clic', async ({ page }) => {
+    await ouvrir(page, [p('Ventes'), p('Fin')]);
+    await page.locator('.document p').first().click();
+    await ongletDuRuban(page, 'insertion');
+    await page.locator('[data-action="insert:chart"]').click();
+    const fenêtre = page.locator('dialog[open]');
+    await fenêtre.getByLabel('Titre', { exact: true }).fill('Ventes 2026');
+    await fenêtre.getByRole('button', { name: 'Insérer' }).click();
+    await expect(image(page)).toHaveCount(1);
+    expect(await dessin(page)).toContain('Ventes 2026');
+    await expect(page.locator('[data-action="chart:edit"]')).toBeVisible();
+    await expect(page.locator('[data-action="image:crop"]')).toBeHidden();
+    await image(page).dblclick();
+    await fenêtre.getByLabel('Type').selectOption('secteurs');
+    await fenêtre.getByLabel('Série 1, catégorie 1').fill('90');
+    await fenêtre.getByRole('button', { name: 'Appliquer' }).click();
+    await expect.poll(() => image(page).evaluate((i) => JSON.parse((i as HTMLElement).dataset.graphique!).type)).toBe('secteurs');
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => image(page).evaluate((i) => JSON.parse((i as HTMLElement).dataset.graphique!).type)).toBe('colonnes');
+    expect(await dessin(page)).toContain('Ventes 2026');
+  });
+
+  test('insère une forme, y écrit, change ses couleurs et la remplace', async ({ page }) => {
+    await ouvrir(page, [p('Schéma'), p('Fin')]);
+    await page.locator('.document p').first().click();
+    await ongletDuRuban(page, 'insertion');
+    await page.locator('[data-action="insert:shape"]').click();
+    await expect(page.locator('[data-forme="libre"]')).toHaveCount(0);
+    await page.locator('[data-forme="ellipse"]').click();
+    const réglages = () => image(page).evaluate((i) => JSON.parse((i as HTMLElement).dataset.forme!));
+    expect((await réglages()).id).toBe('ellipse');
+    await page.locator('[data-action="shape:edit"]').click();
+    const fenêtre = page.locator('dialog[open]');
+    await fenêtre.getByLabel('Texte dans la forme').fill('Départ');
+    await expect(fenêtre.locator('.forme-aperçu')).toContainText('Départ');
+    await fenêtre.getByRole('button', { name: 'Valider' }).or(fenêtre.getByRole('button', { name: 'OK' })).or(fenêtre.getByRole('button', { name: 'Appliquer' })).first().click();
+    await expect.poll(async () => (await réglages()).texte).toBe('Départ');
+    expect(await dessin(page)).toContain('Départ');
+    await page.locator('[data-action="shape:replace"]').click();
+    await page.locator('[data-forme="rightArrow"]').click();
+    expect(await réglages()).toMatchObject({ id: 'rightArrow', texte: 'Départ' });
+  });
+});

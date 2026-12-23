@@ -1,4 +1,6 @@
-import { nettoyerGraphique, type Graphique } from './graphiques';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { dessinerForme, nettoyerForme } from './formes-texte';
+import { dessinerGraphique, nettoyerGraphique } from './graphiques';
 import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core';
 import { Image } from '@tiptap/extension-image';
 import { Table, TableCell, TableHeader, TableView } from '@tiptap/extension-table';
@@ -193,13 +195,21 @@ export const Colonnes = Node.create({
 const IMAGE_ACCEPTÉE = /^data:image\/(png|jpeg|gif|webp|bmp|svg\+xml);/i;
 
 /** Un graphique est une image qui garde ses données : tout logiciel la montre, et ici on peut la modifier. */
-const graphiqueÉcrit = (e: HTMLElement): Graphique | null => {
+const écrit = <T>(nom: 'graphique' | 'forme', nettoyer: (brut: unknown) => T | null) => (e: HTMLElement): T | null => {
   try {
-    return nettoyerGraphique(JSON.parse(e.dataset.graphique ?? 'null'));
+    return nettoyer(JSON.parse(e.dataset[nom] ?? 'null'));
   } catch {
     return null;
   }
 };
+
+/** L'image d'un graphique ou d'une forme, à la taille demandée ; null pour une image ordinaire. */
+export function dessinDImage(a: Record<string, unknown>): string | null {
+  const [l, h] = [Number(a.width) || 480, Number(a.height) || 288];
+  const [graphique, forme] = [a.graphique ? nettoyerGraphique(a.graphique) : null, a.forme ? nettoyerForme(a.forme) : null];
+  const svg = graphique ? dessinerGraphique(graphique, l, h) : forme ? dessinerForme(forme, l, h) : '';
+  return svg && `data:image/svg+xml;base64,${btoa(Array.from(new TextEncoder().encode(svg), (c) => String.fromCharCode(c)).join(''))}` || null;
+}
 
 /** Seules les images intégrées au document sont acceptées : aucune image distante n'est jamais chargée. */
 export const ImageIntégrée = Image.extend({
@@ -208,8 +218,30 @@ export const ImageIntégrée = Image.extend({
     return {
       ...this.parent?.(),
       habillage: { default: null, parseHTML: (e: HTMLElement) => parmi(HABILLAGES, e.dataset.habillage) ?? (e.style.float === 'left' ? 'gauche' : e.style.float === 'right' ? 'droite' : null), renderHTML: (a: Record<string, unknown>) => (a.habillage ? { 'data-habillage': a.habillage } : {}) },
-      graphique: { default: null, parseHTML: graphiqueÉcrit, renderHTML: (a: Record<string, unknown>) => (a.graphique ? { 'data-graphique': JSON.stringify(a.graphique) } : {}) },
+      graphique: { default: null, parseHTML: écrit('graphique', nettoyerGraphique), renderHTML: (a: Record<string, unknown>) => (a.graphique ? { 'data-graphique': JSON.stringify(a.graphique) } : {}) },
+      forme: { default: null, parseHTML: écrit('forme', nettoyerForme), renderHTML: (a: Record<string, unknown>) => (a.forme ? { 'data-forme': JSON.stringify(a.forme) } : {}) },
     };
+  },
+  /** Un graphique ou une forme se redessine quand sa taille ou ses réglages changent : le texte ne s'étire pas. */
+  addProseMirrorPlugins() {
+    const connus = new WeakMap<object, string | null>();
+    return [
+      ...(this.parent?.() ?? []),
+      new Plugin({
+        key: new PluginKey('dessins'),
+        appendTransaction: (transactions, _avant, état) => {
+          if (!transactions.some((t) => t.docChanged)) return null;
+          const tr = état.tr;
+          état.doc.descendants((n, pos) => {
+            if (n.type.name !== 'image' || !(n.attrs.graphique || n.attrs.forme)) return;
+            let src = connus.get(n.attrs);
+            if (src === undefined) connus.set(n.attrs, (src = dessinDImage(n.attrs)));
+            if (src && src !== n.attrs.src) tr.setNodeAttribute(pos, 'src', src);
+          });
+          return tr.docChanged ? tr : null;
+        },
+      }),
+    ];
   },
 });
 

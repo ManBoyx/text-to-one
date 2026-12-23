@@ -5,6 +5,7 @@ import { proposer, type LigneDeContexte } from '../ui/contexte';
 import { runAction, type EditorUi } from './actions';
 import { changerNoeud, noeudAutour, suivreLien } from './commandes-texte';
 import { ouvrirBibliographie, ouvrirCitation } from './sources';
+import { dessinChoisi, modifierDessin } from './dessins';
 import { ouvrirImage, ouvrirNote, ouvrirParagraphe, ouvrirPolice, ouvrirSommaire, ouvrirZone, retoucherImage } from './fenetres-texte';
 
 /** Le clic droit dans le document : ce qu'on peut faire de l'endroit visé, ajouté au menu du système. */
@@ -31,7 +32,11 @@ export function brancherClicDroit(éditeur: Editor, zone: HTMLElement, bridge: B
     if (choisi === 'image') {
       const actuel = noeudAutour(éditeur, 'image')?.attrs.habillage ?? null;
       const place = (libellé: string, habillage: string | null): LigneDeContexte => ({ libellé, disponible: actuel !== habillage, faire: () => changerNoeud(éditeur, 'image', { habillage }) });
-      lignes.push({ libellé: "Taille et réglages de l'image…", faire: () => void ouvrirImage(éditeur) }, { libellé: "Rogner l'image…", faire: () => void retoucherImage(éditeur, 'rogner', ui.notify) }, { libellé: "Corriger l'image…", faire: () => void retoucherImage(éditeur, 'corriger', ui.notify) }, { libellé: 'Place dans le texte', sous: [place('Dans la ligne', null), place('À gauche du texte', 'gauche'), place('À droite du texte', 'droite'), place('Seule au centre', 'centre')] }, { libellé: "Supprimer l'image", faire: () => c().deleteSelection().run() });
+      const dessin = dessinChoisi(éditeur);
+      if (dessin) lignes.push({ libellé: dessin === 'graphique' ? 'Modifier le graphique…' : 'Modifier la forme…', faire: () => void modifierDessin(éditeur) });
+      lignes.push({ libellé: "Taille et réglages de l'image…", faire: () => void ouvrirImage(éditeur) });
+      if (!dessin) lignes.push({ libellé: "Rogner l'image…", faire: () => void retoucherImage(éditeur, 'rogner', ui.notify) }, { libellé: "Corriger l'image…", faire: () => void retoucherImage(éditeur, 'corriger', ui.notify) });
+      lignes.push({ libellé: 'Place dans le texte', sous: [place('Dans la ligne', null), place('À gauche du texte', 'gauche'), place('À droite du texte', 'droite'), place('Seule au centre', 'centre')] }, { libellé: "Supprimer l'image", faire: () => c().deleteSelection().run() });
     } else if (choisi === 'note') {
       const { from } = éditeur.state.selection;
       lignes.push({ libellé: 'Modifier la note…', faire: () => void ouvrirNote(éditeur, from) }, { libellé: 'Supprimer la note', faire: () => c().deleteSelection().run() });

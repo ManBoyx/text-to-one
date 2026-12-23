@@ -16,7 +16,7 @@ import { MAX_OBJECTS, MAX_SLIDES, estVideTexte, nouvelId, sansVide, type Anim, t
 import { CÔTÉS_ODF, EFFETS_ODF, RÔLES, TRANSITIONS_ODF, retourner } from './odp-commun';
 import { chemin, formeDeLibreOffice, lireGéométrie, nombres } from './odp-geometrie';
 import { RIEN, Styles, hexOdf, lireThèmeOdf, type Aspect } from './odp-styles';
-import { dessinWindows } from './metafichiers';
+import { dessinWindows } from '../dessins/metafichiers';
 import { noter, phrasesDePerte, type Pertes } from './pertes';
 import { documentVide, estPied, objetDePlace } from './themes';
 import { nettoyerPolice, nettoyerPrésentation } from './ttp';

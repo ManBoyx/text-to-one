@@ -300,7 +300,7 @@ export async function retoucherImage(éditeur: Editor, quoi: 'rogner' | 'corrige
     const [l, h] = [Number(image.attrs.width) || null, Number(image.attrs.height) || null];
     const [nl, nh] = [l && Math.round(l * (r.cadre?.l ?? 1)), h && Math.round(h * (r.cadre?.h ?? 1))];
     const couché = r.quart === 1 || r.quart === 3;
-    changerNoeud(éditeur, 'image', { src: neuve, width: couché ? nh : nl, height: couché ? nl : nh });
+    changerNoeud(éditeur, 'image', { src: neuve, graphique: null, forme: null, width: couché ? nh : nl, height: couché ? nl : nh });
   } catch {
     notify({ kind: 'error', text: "Cette image n'a pas pu être retouchée." });
   }

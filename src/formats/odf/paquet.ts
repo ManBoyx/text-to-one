@@ -1,4 +1,5 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { dessinDuFichier } from '../dessins/metafichiers';
 import { FormatError } from '../errors';
 import { bytesToDataUrl, dataUrlToBytes, extForMime, mimeForExt } from '../images';
 import { PROTÉGÉ, résoudre } from '../ooxml/paquet';
@@ -43,7 +44,7 @@ export function ouvrirOdf(octets: Uint8Array, invalide: string): DocumentOdf {
     image(cadre) {
       const chemin = résoudre('', attr(cadre, 'href') ?? '');
       const mime = mimeForExt(chemin.split('.').pop() ?? '');
-      return fichiers[chemin] && mime ? bytesToDataUrl(fichiers[chemin], mime) : imageÉcrite(cadre);
+      return fichiers[chemin] && mime ? bytesToDataUrl(fichiers[chemin], mime) : (dessinDuFichier(chemin, fichiers[chemin]) ?? imageÉcrite(cadre));
     },
     partie: (chemin) => lire(résoudre('', chemin)),
   };

@@ -111,6 +111,8 @@ function contenuDe(doc: JSONContent): Set<string> {
   const parcourir = (n: JSONContent) => {
     if (n.type) vu.add(n.type);
     if (n.type === 'image' && n.attrs?.habillage) vu.add('habillage');
+    if (n.type === 'image' && n.attrs?.forme) vu.add('forme');
+    if (n.type === 'image' && n.attrs?.graphique) vu.add('graphique');
     for (const m of n.marks ?? []) vu.add(m.type);
     if (n.attrs?.style) vu.add('style');
     n.content?.forEach(parcourir);
@@ -124,6 +126,7 @@ function contenuDe(doc: JSONContent): Set<string> {
 }
 
 const MOTS: [string, string][] = [
+  ['forme', 'le réglage des formes (elles deviennent des images)'], ['graphique', 'les données des graphiques (ils deviennent des images)'],
   ['citation', 'le lien des citations avec leurs sources (elles sont écrites en texte)'],
   ['bandes', 'les en-têtes et pieds de page'], ['filigrane', 'le filigrane'], ['commentaire', 'les commentaires'], ['insertion', 'le suivi des modifications'], ['suppression', 'le suivi des modifications'], ['zoneTexte', 'les zones de texte'], ['colonnes', 'les colonnes'],
   ['habillage', "la place des images dans le texte"], ['mathInline', 'les formules (écrites en LaTeX)'], ['mathBlock', 'les formules (écrites en LaTeX)'], ['media', 'les sons et les vidéos'], ['image', 'les images'], ['table', 'les tableaux'], ['style', 'les styles'], ['note', 'les notes de bas de page'],
@@ -131,10 +134,10 @@ const MOTS: [string, string][] = [
 /** Ce que chaque format ne sait pas garder. */
 const PERDU: Partial<Record<SaveKind, string[]>> = {
   docx: ['media'],
-  odt: ['media', 'filigrane'],
-  rtf: ['media', 'filigrane', 'commentaire', 'mathInline', 'mathBlock', 'zoneTexte', 'habillage', 'style'],
+  odt: ['media', 'filigrane', 'forme'],
+  rtf: ['forme', 'graphique', 'media', 'filigrane', 'commentaire', 'mathInline', 'mathBlock', 'zoneTexte', 'habillage', 'style'],
   html: ['bandes', 'filigrane', 'commentaire', 'insertion', 'suppression'],
-  epub: ['bandes', 'filigrane', 'commentaire', 'insertion', 'suppression', 'colonnes'],
+  epub: ['forme', 'graphique', 'bandes', 'filigrane', 'commentaire', 'insertion', 'suppression', 'colonnes'],
   md: ['bandes', 'filigrane', 'commentaire', 'insertion', 'suppression', 'zoneTexte', 'colonnes', 'habillage', 'image', 'media', 'style'],
   txt: ['bandes', 'filigrane', 'commentaire', 'insertion', 'suppression', 'zoneTexte', 'colonnes', 'image', 'media', 'table', 'style', 'mathInline', 'mathBlock'],
 };

@@ -4,6 +4,7 @@ import { attributsDe, bordureDe, marquesDe, reprendreTitreDeSommaire, paragraphe
 import type { StylesDuDocument } from '../shared/styles-texte';
 import { FormatError } from './errors';
 import { estPoliceDeSymboles, symbole } from './symboles';
+import { dessinWindows } from './dessins/metafichiers';
 import { bytesToDataUrl } from './images';
 import { adresseSûre, assemblerListes, enDocument, formeDePuce, fusionnerTextes, imagesIgnorées, type BlocÀPlat } from './listes';
 
@@ -244,11 +245,12 @@ export function importerRtf(octets: Uint8Array): { doc: Noeud; warnings: string[
       for (let i = 0; i < o.length; i++) o[i] = parseInt(net.substr(i * 2, 2), 16);
     }
     image = null;
-    if (!mime || !o.length) {
+    const src = mime === 'dessin' ? dessinWindows(o) : mime && o.length ? bytesToDataUrl(o, mime) : null;
+    if (!src) {
       perdues++;
       return;
     }
-    ligne.push({ type: 'image', attrs: { src: bytesToDataUrl(o, mime), alt: '', ...(l ? { width: Math.round(l / 15) } : {}), ...(h ? { height: Math.round(h / 15) } : {}) } });
+    ligne.push({ type: 'image', attrs: { src, alt: '', ...(l ? { width: Math.round(l / 15) } : {}), ...(h ? { height: Math.round(h / 15) } : {}) } });
   };
 
   const fermer = () => {
@@ -402,6 +404,7 @@ export function importerRtf(octets: Uint8Array): { doc: Noeud; warnings: string[
     if (état.destination === 'pict' && image) {
       if (mot === 'pngblip') image.mime = 'image/png';
       else if (mot === 'jpegblip') image.mime = 'image/jpeg';
+      else if (mot === 'emfblip' || mot === 'wmetafile') image.mime = 'dessin';
       else if (mot === 'picwgoal') image.l = n ?? 0;
       else if (mot === 'pichgoal') image.h = n ?? 0;
       else if (mot === 'picscalex') image.ex = n || 100;

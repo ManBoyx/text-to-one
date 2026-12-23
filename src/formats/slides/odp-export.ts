@@ -308,18 +308,15 @@ class RédacteurOdp {
     const accent = (i: number): string => enHex(i < 6 ? `accent${i + 1}` : `accent${i - 5}:35`, this.doc.theme);
     const circulaire = g.type === 'secteurs' || g.type === 'anneau';
     let xml = écrireGraphiqueOdf({ ...g, séries: g.séries.map((s, i) => ({ ...s, couleur: s.couleur ?? accent(i % 12) })) }, w, h);
-    if (circulaire) xml = COULEURS_DE_SÉRIE.reduce((s, c, i) => s.replaceAll(`draw:fill-color="${c}"/>`, `draw:fill-color="${accent(i)}" draw:stroke="solid" svg:stroke-width="0.053cm" svg:stroke-color="${enHex(diapo?.background && typeof diapo.background === 'string' ? diapo.background : 'bg1', this.doc.theme)}"/>`), xml);
+    if (circulaire) xml = COULEURS_DE_SÉRIE.reduce((s, c, i) => s.replaceAll(`draw:fill-color="${c}" draw:stroke="solid" svg:stroke-width="0.053cm" svg:stroke-color="#ffffff"/>`, `draw:fill-color="${accent(i)}" draw:stroke="solid" svg:stroke-width="0.053cm" svg:stroke-color="${enHex(diapo?.background && typeof diapo.background === 'string' ? diapo.background : 'bg1', this.doc.theme)}"/>`), xml);
     const encre = diapo && fondSombre(this.doc, diapo) ? '#e6e6e6' : '#333333';
     const texte = (taille: number, gras = ''): string => `<style:text-properties fo:color="${encre}" fo:font-size="${taille}pt"${gras}/>`;
-    const style = (nom: string, corps: string): string => `<style:style style:name="${nom}" style:family="chart">${corps}</style:style>`;
     return xml.replace('draw:fill="solid" draw:fill-color="#ffffff"/>', 'draw:fill="none"/>')
+      .replace(/(<style:chart-properties chart:display-label="true")([^>]*\/>)<style:graphic-properties draw:stroke="(\w+)"[^>]*\/><style:text-properties[^>]*\/>/g, `$1 chart:tick-marks-major-outer="false" chart:gap-width="60"$2<style:graphic-properties draw:stroke="$3" svg:stroke-width="0.026cm" svg:stroke-color="#8c8d8f"/>${texte(11)}`)
       .replace(/<style:text-properties fo:font-size="(\d+)pt"\/>/g, (_m, t: string) => texte(Number(t) - 2, ' fo:font-weight="bold"'))
-      .replace(/(<style:chart-properties chart:display-label="true")([^>]*\/>)/g, `$1 chart:tick-marks-major-outer="false" chart:gap-width="60"$2<style:graphic-properties svg:stroke-width="0.026cm" svg:stroke-color="#8c8d8f"/>${texte(11)}`)
       .replace(/(chart:data-label-number="[^"]*"\/><style:graphic-properties[^>]*\/>)/g, `$1${texte(11)}`)
-      .replace('</office:automatic-styles>', `${style('chLegende', `<style:graphic-properties draw:stroke="none" draw:fill="none"/>${texte(11)}`)}${style('chMur', '<style:graphic-properties draw:stroke="none" draw:fill="none"/>')}${style('chSens', '<style:chart-properties chart:visible="false" chart:reverse-direction="true"/>')}</office:automatic-styles>`)
-      .replace('<chart:legend ', '<chart:legend chart:style-name="chLegende" ')
-      .replace('</chart:axis>', `</chart:axis>${circulaire ? '<chart:axis chart:dimension="y" chart:name="primary-y" chart:style-name="chSens"/>' : ''}`)
-      .replace('</chart:plot-area>', '<chart:wall chart:style-name="chMur"/></chart:plot-area>');
+      .replace('</office:automatic-styles>', `<style:style style:name="chLegende" style:family="chart"><style:graphic-properties draw:stroke="none" draw:fill="none"/>${texte(11)}</style:style></office:automatic-styles>`)
+      .replace(/<chart:legend chart:style-name="[^"]*"/, '<chart:legend chart:style-name="chLegende"');
   }
 
   /** Le tracé d'une forme, dans un repère en centièmes de millimètre (LibreOffice y compte la zone de texte). */

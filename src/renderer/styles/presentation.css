@@ -252,8 +252,8 @@
 .stage-lasso {
   position: absolute;
   z-index: 6;
-  border: calc(1px * var(--inverse)) solid #2456d6;
-  background: rgba(36, 86, 214, 0.08);
+  border: calc(1px * var(--inverse)) solid #5b6678;
+  background: rgba(91, 102, 120, 0.08);
   pointer-events: none;
 }
 .stage-guide {
@@ -505,7 +505,7 @@
   background: rgba(110, 120, 140, 0.25);
 }
 .obj-table td.est-choisie {
-  box-shadow: inset 0 0 0 999px rgba(36, 86, 214, 0.18);
+  box-shadow: inset 0 0 0 999px rgba(91, 102, 120, 0.18);
 }
 ::highlight(tto-trouve) {
   background: #ffe28a;
@@ -525,10 +525,10 @@
   pointer-events: none;
 }
 .sel {
-  outline: calc(1.5px * var(--inverse)) solid #2456d6;
+  outline: calc(1.5px * var(--inverse)) solid #5b6678;
 }
 .sel-membre {
-  outline: calc(1px * var(--inverse)) solid #2456d6;
+  outline: calc(1px * var(--inverse)) solid #5b6678;
 }
 .sel-groupe {
   outline: calc(1px * var(--inverse)) dashed #5b6678;
@@ -574,7 +574,7 @@
   width: calc(10px * var(--inverse));
   height: calc(10px * var(--inverse));
   margin: calc(-5px * var(--inverse));
-  border: calc(1.5px * var(--inverse)) solid #2456d6;
+  border: calc(1.5px * var(--inverse)) solid #5b6678;
   border-radius: 50%;
   background: #ffffff;
   pointer-events: auto;
@@ -613,7 +613,7 @@
   cursor: crosshair;
 }
 .handle-bout.est-collé {
-  background: #2456d6;
+  background: #5b6678;
 }
 .sel-ligne .handle,
 .sel-ligne .handle-rot,
@@ -1412,7 +1412,7 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgba(36, 86, 214, 0.95);
+  background: rgba(91, 102, 120, 0.95);
   color: #ffffff;
   cursor: pointer;
 }

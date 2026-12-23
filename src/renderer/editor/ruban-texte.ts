@@ -4,7 +4,7 @@ import {
   AArrowDown, AArrowUp, AlignCenter, AlignHorizontalSpaceAround, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDownAZ, ArrowDownToLine, ArrowDownZA, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine,
   BarChart3, Baseline, Bold, BookOpenText, Captions, CaseSensitive, Check, CheckCheck, Columns2, Crosshair, Crop, Eraser, FileDiff, FlipHorizontal2, FlipVertical2, RotateCcw, RotateCw, SunMedium, FileText, Film, Frame, GitCompareArrows, Grid2x2, Grid2x2X, Heading, Highlighter, Image as IcôneImage, Indent, Italic, LayoutTemplate, Library, Link as IcôneLien, List,
   ListOrdered, ListTodo, ListTree, Maximize, MessageSquare, MessageSquarePlus, Minus, Omega, Outdent, PaintBucket, Paintbrush, Palette, PanelBottom, PanelLeft, PanelTop, Pencil, Pilcrow, Plus, Printer, Quote, RectangleHorizontal, RectangleVertical, RemoveFormatting, Replace, Ruler,
-  Scaling, Search, SeparatorHorizontal, Settings2, Sigma, SpellCheck, Square, Stamp, Strikethrough, Subscript, Superscript, Table as IcôneTableau, TableCellsMerge, TableCellsSplit, TableProperties, TextCursorInput, Trash2, Underline, Volume2, WholeWord, X, ZoomIn, ZoomOut, CalendarDays, Hash, BookMarked, PanelRight, Users, Eye, Files,
+  Scaling, Search, SeparatorHorizontal, Settings2, Sigma, Shapes, SpellCheck, Square, Stamp, Strikethrough, Subscript, Superscript, Table as IcôneTableau, TableCellsMerge, TableCellsSplit, TableProperties, TextCursorInput, Trash2, Underline, Volume2, WholeWord, X, ZoomIn, ZoomOut, CalendarDays, Hash, BookMarked, PanelRight, Users, Eye, Files,
 } from 'lucide';
 import { MARGES, PAPIERS } from '../../shared/mise-en-page';
 import { type SOULIGNEMENTS } from '../../shared/blocs-texte';
@@ -20,6 +20,9 @@ import { ouvrirThèmes } from '../ui/theme-dialog';
 import { runAction, type EditorAction, type EditorUi } from './actions';
 import { CASSES, appliquerStyle, changerCasse, changerNoeud, changerPage, changerStyles, changerTaille, formeDeLaSélection, insérerLégende, noeudAutour, pageDuDocument, policeCourante, styleCourant, stylesDuDocument, tailleCourante, type Pinceau } from './commandes-texte';
 import { grilleDeSignes, numéroter, ouvrirImage, ouvrirMiseEnPage, ouvrirNote, ouvrirParagraphe, ouvrirPolice, ouvrirRenvoi, ouvrirSommaire, ouvrirStatistiques, ouvrirStyle, ouvrirZone, retirerNuméros, retoucherImage, tournerPage } from './fenetres-texte';
+import { changerForme, dessinChoisi, formeChoisie, insérerForme, ouvrirForme, ouvrirGraphique } from './dessins';
+import { estLigne } from '../../shared/formes';
+import { galerieDeFormes } from '../ui/formes';
 import { menuDesCitations, menuDesNormes, menuDesSources, ouvrirBibliographie } from './sources';
 import type { Retouche } from '../ui/retouche';
 import { basculerAperçu, changerDeLigne, choisirListe, enAperçu, listeChoisie, menuDesChamps, terminer } from './publipostage';
@@ -37,6 +40,8 @@ export interface OutilsDuRuban {
   bridge: Bridge;
   /** Le nom du document, sans son extension. */
   nom(): string;
+  /** Passe à cet onglet du ruban. */
+  onglet(id: string): void;
 }
 
 const INTERLIGNES = [1, 1.15, 1.5, 2, 2.5, 3];
@@ -222,6 +227,8 @@ export function ongletsTexte(éditeur: Editor, ui: EditorUi, outils: OutilsDuRub
   };
   const couleurDeCellule = () => { const s = éditeur.state.selection; return (s instanceof CellSelection ? s.$anchorCell.nodeAfter?.attrs.fond : (éditeur.getAttributes('tableCell').fond ?? éditeur.getAttributes('tableHeader').fond)) ?? null; };
   const enImage = () => noeudAutour(éditeur, 'image') !== null;
+  /** Après une insertion, les réglages du dessin sont sous la main. */
+  const montrerDessin = () => { if (dessinChoisi(éditeur)) outils.onglet('image'); };
   const habiller = (type: 'image' | 'zoneTexte', habillage: string | null, titre: string, i: Icône): DéfBouton => simple(titre, i, () => changerNoeud(éditeur, type, { habillage }), { actif: () => (noeudAutour(éditeur, type)?.attrs.habillage ?? null) === habillage });
   const bordures = (valeur: string | null, titre: string, i: Icône): DéfBouton => simple(titre, i, () => changerNoeud(éditeur, 'table', { bordures: valeur }), { actif: () => (noeudAutour(éditeur, 'table')?.attrs.bordures ?? null) === valeur });
   const table = (titre: string, i: Icône, commande: 'addRowBefore' | 'addRowAfter' | 'deleteRow' | 'addColumnBefore' | 'addColumnAfter' | 'deleteColumn' | 'mergeCells' | 'splitCell' | 'toggleHeaderRow' | 'toggleHeaderColumn' | 'deleteTable', plus: Partial<DéfBouton> = {}): DéfBouton =>
@@ -321,7 +328,7 @@ export function ongletsTexte(éditeur: Editor, ui: EditorUi, outils: OutilsDuRub
       groupes: [
         { titre: 'Pages', contenu: [grand('insert:page-break', SeparatorHorizontal, `${fr.toolbar.pageBreak} (Ctrl+Entrée)`, 'Saut de page')] },
         { titre: 'Tableaux', contenu: [{ type: 'menu', titre: fr.toolbar.table, icône: IcôneTableau, libellé: 'Tableau', grand: true, classe: 'tb-table', contenu: (fermer) => grilleDeTableau((r, c) => { fermer(); insérerTableau(r, c); }) }, { titre: 'Faire un tableau avec les lignes choisies', libellé: 'Convertir en tableau', icône: TableProperties, grand: true, action: 'insert:text-to-table', faire: () => enTableau(éditeur, ui.notify) }] },
-        { titre: 'Illustrations', contenu: [grand('insert:image', IcôneImage, fr.toolbar.image, 'Image'), grand('insert:media', Film, fr.toolbar.media, 'Son ou vidéo'), { titre: 'Insérer une zone de texte', libellé: 'Zone de texte', icône: Frame, grand: true, action: 'insert:zone', faire: () => chaîne().insérerZone().run() }] },
+        { titre: 'Illustrations', contenu: [grand('insert:image', IcôneImage, fr.toolbar.image, 'Image'), { titre: 'Insérer un graphique', libellé: 'Graphique', icône: BarChart3, grand: true, action: 'insert:chart', faire: () => { if (dessinChoisi(éditeur)) éditeur.commands.setTextSelection(éditeur.state.selection.to); void ouvrirGraphique(éditeur).then(montrerDessin); } }, { type: 'menu', titre: 'Insérer une forme', libellé: 'Formes', icône: Shapes, grand: true, action: 'insert:shape', contenu: (fermer) => galerieDeFormes((c) => { insérerForme(éditeur, c); montrerDessin(); }, fermer, true, false) }, grand('insert:media', Film, fr.toolbar.media, 'Son ou vidéo'), { titre: 'Insérer une zone de texte', libellé: 'Zone de texte', icône: Frame, grand: true, action: 'insert:zone', faire: () => chaîne().insérerZone().run() }] },
         { titre: 'Liens', contenu: [{ ...grand('insert:link', IcôneLien, fr.toolbar.link, 'Lien'), actif: actif('link') }, { titre: 'Ajouter un commentaire', libellé: 'Commentaire', icône: MessageSquarePlus, grand: true, action: 'insert:comment', faire: () => outils.commenter() }] },
         {
           titre: 'En-tête et pied',
@@ -516,10 +523,25 @@ export function ongletsTexte(éditeur: Editor, ui: EditorUi, outils: OutilsDuRub
       titre: 'Image',
       visible: enImage,
       groupes: [
+        { titre: 'Graphique', visible: () => dessinChoisi(éditeur) === 'graphique', contenu: [{ titre: 'Données, type et aspect du graphique', libellé: 'Modifier', icône: BarChart3, grand: true, action: 'chart:edit', faire: () => void ouvrirGraphique(éditeur) }] },
+        {
+          titre: 'Forme',
+          icône: Shapes,
+          visible: () => dessinChoisi(éditeur) === 'forme',
+          contenu: [
+            { titre: 'Texte, couleurs et trait', libellé: 'Modifier', icône: Pencil, grand: true, action: 'shape:edit', faire: () => void ouvrirForme(éditeur) },
+            { type: 'menu', titre: 'Changer la forme', libellé: 'Remplacer', icône: Replace, grand: true, action: 'shape:replace', disponible: () => !estLigne(formeChoisie(éditeur)?.id ?? 'line'), contenu: (fermer) => galerieDeFormes((c) => { if ('shape' in c) changerForme(éditeur, { id: c.shape }); }, fermer, false) },
+            { rangées: [
+              [{ type: 'couleur', titre: 'Fond de la forme', icône: PaintBucket, aucune: 'Aucun fond', courante: () => formeChoisie(éditeur)?.fond ?? null, appliquer: (fond) => changerForme(éditeur, { fond }) }],
+              [{ type: 'couleur', titre: 'Contour de la forme', icône: Pencil, aucune: 'Aucun contour', courante: () => formeChoisie(éditeur)?.trait ?? null, appliquer: (trait) => changerForme(éditeur, { trait }) }],
+            ] },
+          ],
+        },
         { titre: 'Place dans le texte', icône: IcôneImage, contenu: [{ rangées: [[habiller('image', null, 'Dans la ligne', TextCursorInput), habiller('image', 'gauche', 'À gauche du texte', AlignLeft)], [habiller('image', 'centre', 'Seule au centre', AlignCenter), habiller('image', 'droite', 'À droite du texte', AlignRight)]] }] },
         { titre: 'Taille', contenu: [{ titre: "Taille et description de l'image", libellé: 'Réglages', icône: Settings2, grand: true, action: 'image:settings', faire: () => void ouvrirImage(éditeur) }, { titre: "Reprendre la taille d'origine", libellé: "Taille d'origine", icône: Scaling, grand: true, faire: () => changerNoeud(éditeur, 'image', { width: null, height: null }) }] },
         {
           titre: 'Retouche',
+          visible: () => dessinChoisi(éditeur) === null,
           icône: Crop,
           contenu: [
             { titre: "Garder une partie de l'image", libellé: 'Rogner', icône: Crop, grand: true, action: 'image:crop', faire: () => void retoucherImage(éditeur, 'rogner', ui.notify) },

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { dataUrlToBytes, readImageSize } from '../../../src/formats/images';
 import { signesLisibles } from '../../../src/formats/slides/ecarts';
-import { dessinWindows, dibEnImage } from '../../../src/formats/slides/metafichiers';
-import { dessinPict, enPng } from '../../../src/formats/slides/pict';
+import { dessinWindows, dibEnImage } from '../../../src/formats/dessins/metafichiers';
+import { dessinPict, enPng } from '../../../src/formats/dessins/pict';
 
 const u16 = (...v: number[]): number[] => v.flatMap((n) => [n & 255, (n >> 8) & 255]);
 const u32 = (...v: number[]): number[] => v.flatMap((n) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255]);

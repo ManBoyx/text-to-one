@@ -1,4 +1,5 @@
 import { strToU8, unzipSync, zipSync } from 'fflate';
+import { dessinDuFichier } from '../dessins/metafichiers';
 import { FormatError } from '../errors';
 import { bytesToDataUrl, mimeForExt } from '../images';
 import { signature } from '../signature';
@@ -82,11 +83,11 @@ export class PaquetOoxml {
     return this.liée('', 'officeDocument');
   }
 
-  /** Une image de l'archive, en adresse « data: » ; null si elle manque ou si son format ne s'affiche pas (EMF, WMF, TIFF). */
+  /** Une image de l'archive, en adresse « data: » ; les vieux dessins (EMF, WMF, PICT) sont refaits en SVG. Null si elle manque ou ne s'affiche pas (TIFF). */
   image(chemin: string): string | null {
     const mime = mimeForExt(chemin.split('.').pop() ?? '');
     const octets = this.fichiers[chemin];
-    return mime && octets ? bytesToDataUrl(octets, mime) : null;
+    return mime && octets ? bytesToDataUrl(octets, mime) : dessinDuFichier(chemin, octets);
   }
 }
 

@@ -82,7 +82,7 @@
   content: '';
   position: absolute;
   inset: 0;
-  background: rgba(36, 86, 214, 0.15);
+  background: rgba(91, 102, 120, 0.15);
   pointer-events: none;
 }
 

@@ -408,6 +408,9 @@
 .is-compact .rb-zone {
   min-height: 40px;
 }
+.ruban .rb-groupe[hidden] {
+  display: none;
+}
 .ruban.is-compact .rb-groupe {
   height: 40px;
   padding: 5px 6px;

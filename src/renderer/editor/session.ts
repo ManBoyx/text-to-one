@@ -17,7 +17,7 @@ import { créerZoom, zoomerÀLaMolette } from '../ui/zoom';
 import { kindDExport } from '../../shared/bridge';
 import { setTheme } from '../ui/theme';
 import { showNotice } from '../ui/toast';
-import { Frappe, Pinceau, statistiques, suivreLien } from './commandes-texte';
+import { Frappe, Pinceau, noeudAutour, statistiques, suivreLien } from './commandes-texte';
 import { brancherClicDroit } from './contexte-texte';
 import { ouvrirMiseEnPage, ouvrirNote } from './fenetres-texte';
 import { Lecture } from './lecture';
@@ -26,6 +26,7 @@ import { isEditorAction, runAction, type EditorUi } from './actions';
 import { créerÉditeur } from './create-editor';
 import { créerBarreRecherche } from './find-bar';
 import { cléPages, moteurDe } from './pages';
+import { modifierDessin } from './dessins';
 import { créerPoignées } from './poignees';
 import { nettoyerBibliographie } from '../../shared/bibliographie';
 import { créerRègle } from './regle';
@@ -274,6 +275,7 @@ export function créerSession(hôte: HTMLElement, bridge: Bridge, options: { id?
       lecture,
       ajusterZoom,
       bridge,
+      onglet: (id) => { cadre?.refresh(); cadre?.ruban.activer(id); },
       nom: () => racine.dataset.name || 'Document',
     }),
     annuler: { possible: () => éditeur.can().undo(), faire: () => void runAction('edit:undo', éditeur, ui) },
@@ -352,6 +354,7 @@ export function créerSession(hôte: HTMLElement, bridge: Bridge, options: { id?
   zoneÉditeur.addEventListener('dblclick', (événement) => {
     const cible = événement.target as HTMLElement;
     if (cible.closest('cite.citation')) void ouvrirCitation(éditeur);
+    if (cible.closest('img') && noeudAutour(éditeur, 'image')) modifierDessin(éditeur);
     if (cible.closest('sup.note')) void ouvrirNote(éditeur, éditeur.state.selection.from);
   });
   // Un clic sous la dernière ligne, ou dans le gris à côté de la page, garde le clavier dans le document.

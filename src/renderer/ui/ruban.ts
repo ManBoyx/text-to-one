@@ -70,6 +70,8 @@ export interface Groupe {
   plus?: { titre: string; faire: () => void };
   /** L'icône du groupe quand il est replié faute de place. */
   icône?: Icône;
+  /** Montré seulement quand la fonction répond vrai (les réglages d'une forme, d'un graphique…). */
+  visible?: () => boolean;
 }
 
 export interface Onglet {
@@ -232,10 +234,12 @@ export function créerRuban(options: { onglets: Onglet[]; étiquette: string; su
   const panneaux = new Map<string, HTMLElement>();
   const boutons = new Map<string, HTMLButtonElement>();
 
+  let replacer = false;
   function rendreGroupe(g: Groupe, onglet: string): HTMLElement {
     const groupe = el('div', 'rb-groupe tb-group');
     groupe.setAttribute('role', 'group');
     groupe.setAttribute('aria-label', g.titre);
+    const dès = commandes.length;
     const contenu = el('div', 'rb-contenu');
     for (const bloc of g.contenu) {
       if (!estRangées(bloc)) {
@@ -285,6 +289,16 @@ export function créerRuban(options: { onglets: Onglet[]; étiquette: string; su
       { surFermeture: () => groupe.prepend(contenu) },
     );
     groupe.append(contenu, réduit, pied);
+    const { visible } = g;
+    if (visible) {
+      for (const c of commandes.slice(dès)) { const libre = c.disponible; c.disponible = () => visible() && libre(); }
+      groupe.hidden = !visible();
+      àActualiser.push(() => {
+        if (groupe.hidden !== visible()) return;
+        groupe.hidden = !groupe.hidden;
+        replacer = true;
+      });
+    }
     return groupe;
   }
 
@@ -399,6 +413,9 @@ export function créerRuban(options: { onglets: Onglet[]; étiquette: string; su
       if (!visible && courant === o.id) ouvrirOnglet(précédent);
     }
     for (const f of àActualiser) f();
+    // Un groupe de plus ou de moins : la place se partage autrement.
+    if (replacer) ajuster();
+    replacer = false;
   }
 
   ouvrirOnglet(courant);

@@ -32,7 +32,7 @@ export const KIND_INFO: Record<SaveKind, { label: string; extension: string; fid
   pptx: { label: 'Présentation PowerPoint', extension: 'pptx', fidélité: 'complète', détail: 'Microsoft PowerPoint, Google Slides' },
   odp: { label: 'Présentation OpenDocument', extension: 'odp', fidélité: 'complète', détail: 'LibreOffice Impress' },
   png: { label: 'Image PNG', extension: 'png', fidélité: 'sortie', détail: 'La diapositive affichée' },
-  zip: { label: 'Images PNG (.zip)', extension: 'zip', fidélité: 'sortie', détail: 'Une image par diapositive' },
+  zip: { label: 'Images PNG', extension: 'zip', fidélité: 'sortie', détail: 'Une image par diapositive' },
 };
 
 /** Le format propre de chaque application : celui qui garde tout, et celui des brouillons de secours. */

@@ -1,5 +1,8 @@
 import type { JSONContent } from '@tiptap/core';
-import { graphiqueEnAdresse, nettoyerGraphique } from '../shared/graphiques';
+import { dessinDImage } from '../shared/blocs-texte';
+import { formeConnue } from '../shared/formes';
+import { nettoyerForme, tailleDeForme, type FormeDeTexte } from '../shared/formes-texte';
+import { nettoyerGraphique } from '../shared/graphiques';
 import { nomDAncre } from '../shared/renvois';
 import { bandeVide, nettoyerPage, pageParDéfaut, type Bande, type Commentaire, type MiseEnPage } from '../shared/mise-en-page';
 import { formuleValide } from '../shared/math';
@@ -60,6 +63,7 @@ interface Contexte {
   imagesIgnorées: number;
   largeurUtile: number;
   objets: boolean;
+  tournées?: boolean;
   /** Combien de tableaux, l'un dans l'autre, on est en train de lire. */
   profondeur: number;
 }
@@ -297,17 +301,54 @@ function habillageDe(ancre: Element | undefined, largeurUtile: number): string |
   return décalage + largeur / 2 > largeurUtile / 2 ? 'droite' : 'gauche';
 }
 
+/** Une forme seule (flèche, bulle, étoile…) avec au plus un petit texte ; les rectangles à texte restent des zones de texte. */
+function lireForme(dessin: Element, ctx: Contexte): FormeDeTexte | null {
+  const [forme, autre] = descendants(dessin, 'wsp');
+  const id = attr(premier(forme, 'spPr', 'prstGeom'), 'prst') ?? '';
+  if (!forme || autre || !formeConnue(id)) return null;
+  const contenu = premier(forme, 'txbx', 'txbxContent');
+  const texte = contenu ? descendants(contenu, 'p').map((p) => descendants(p, 't').map((t) => t.textContent ?? '').join('')).join('\n').trim() : '';
+  if (texte && (id === 'rect' || texte.length > 300 || ['tbl', 'drawing', 'pict', 'numPr'].some((n) => descendants(contenu, n).length))) return null;
+  const [props, style] = [premier(forme, 'spPr'), premier(forme, 'style')];
+  const teinte = (source: Element | undefined, renvoi: string): string | null => {
+    if (premier(source, 'noFill')) return null;
+    const direct = couleurDrawingML(premier(source, 'solidFill') ?? descendants(premier(source, 'gradFill'), 'gs')[0], ctx.thème)?.hex;
+    const r = premier(style, renvoi);
+    return direct ?? (r && attr(r, 'idx') !== '0' ? (couleurDrawingML(r, ctx.thème)?.hex ?? null) : null);
+  };
+  const cadre = premier(props, 'xfrm');
+  if (attrNombre(cadre, 'rot')) ctx.tournées = true;
+  const police = contenu && descendants(contenu, 'rPr')[0];
+  const encre = attr(premier(police ?? undefined, 'color'), 'val');
+  const épaisseur = attrNombre(premier(props, 'ln'), 'w');
+  const bout = (nom: string): boolean => { const t = attr(premier(props, 'ln', nom), 'type'); return !!t && t !== 'none'; };
+  return nettoyerForme({
+    bouts: bout('headEnd') ? (bout('tailEnd') ? 'deux' : 'debut') : bout('tailEnd') ? 'fin' : undefined,
+    id: id === 'line' && (attr(cadre, 'flipV') === '1') !== (attr(cadre, 'flipH') === '1') ? 'lineInv' : id,
+    adj: enfants(premier(props, 'prstGeom', 'avLst'), 'gd').map((g) => Number(/^val\s+(-?[\d.]+)/.exec(attr(g, 'fmla') ?? '')?.[1] ?? NaN)),
+    fond: teinte(props, 'fillRef'), trait: teinte(premier(props, 'ln'), 'lnRef'), epaisseur: épaisseur ? épaisseur / EMU_PAR_PIXEL : 1,
+    texte, encre: encre && /^[0-9a-f]{6}$/i.test(encre) ? `#${encre}` : (couleurDrawingML(premier(style, 'fontRef'), ctx.thème)?.hex ?? '#1d2330'), taille: (attrNombre(premier(police ?? undefined, 'sz'), 'val') ?? 22) / 2,
+  });
+}
+
 function lireDessin(dessin: Element, ctx: Contexte): EnLigne[] {
   const cadre = enfants(dessin)[0];
   const zones = descendants(dessin, 'txbxContent');
   const étendue = premier(cadre, 'extent');
   const largeur = Math.round((attrNombre(étendue, 'cx') ?? 0) / EMU_PAR_PIXEL);
   const hauteur = Math.round((attrNombre(étendue, 'cy') ?? 0) / EMU_PAR_PIXEL);
+  const dessinée = lireForme(dessin, ctx);
+  if (dessinée) {
+    const { width, height } = tailleDeForme(dessinée, largeur || 96, hauteur || 1);
+    const attrs = { width, height, forme: dessinée };
+    const place = habillageDe(cadre, ctx.largeurUtile);
+    return [{ type: 'image', attrs: { src: dessinDImage(attrs), alt: attr(premier(cadre, 'docPr'), 'descr') ?? '', ...attrs, ...(place ? { habillage: place } : {}) } }];
+  }
   if (zones.length) {
     const forme = descendants(dessin, 'spPr')[0];
-    const fond = couleurDrawingML(premier(forme, 'solidFill'), ctx.thème);
+    const fond = couleurDrawingML(premier(forme, 'solidFill'), ctx.thème)?.hex;
     const trait = premier(forme, 'ln');
-    const bordure = trait && !premier(trait, 'noFill') ? (couleurDrawingML(premier(trait, 'solidFill'), ctx.thème) ?? '#555555') : null;
+    const bordure = trait && !premier(trait, 'noFill') ? (couleurDrawingML(premier(trait, 'solidFill'), ctx.thème)?.hex ?? '#555555') : null;
     return zones.flatMap((z) => {
       const contenu = lireBlocs(z, ctx);
       if (!contenu.some((b) => b.content?.length || b.type !== 'paragraph')) return [];
@@ -322,7 +363,7 @@ function lireDessin(dessin: Element, ctx: Contexte): EnLigne[] {
   if (graphique) {
     const [width, height] = [largeur || 480, hauteur || 288];
     const place = habillageDe(cadre, ctx.largeurUtile);
-    return [{ type: 'image', attrs: { src: graphiqueEnAdresse(graphique, width, height), alt: attr(premier(cadre, 'docPr'), 'descr') || graphique.titre || '', width, height, ...(place ? { habillage: place } : {}), graphique } }];
+    return [{ type: 'image', attrs: { src: dessinDImage({ graphique, width, height }), alt: attr(premier(cadre, 'docPr'), 'descr') || graphique.titre || '', width, height, ...(place ? { habillage: place } : {}), graphique } }];
   }
   if (!image) {
     if (descendants(dessin, 'chart').length || descendants(dessin, 'wsp').length || descendants(dessin, 'relIds').length) ctx.objets = true;
@@ -958,7 +999,8 @@ export function importDocx(octets: Uint8Array): ImportResult {
   const réglages = paquet.racine(voisine('settings', 'word/settings.xml') ?? '');
   const attrs = { ...(page ? { page } : {}), ...(styles ? { styles } : {}), ...(Object.keys(commentaires).length ? { commentaires } : {}), ...(estOui(premier(réglages, 'trackRevisions')) ? { suivi: true } : {}) };
   if (Object.keys(attrs).length) doc.attrs = attrs;
-  if (ctx.objets) warnings.push('Les dessins, graphiques et schémas SmartArt ne sont pas repris.');
+  if (ctx.objets) warnings.push('Certains dessins et les schémas SmartArt ne sont pas repris.');
+  if (ctx.tournées) warnings.push('Les formes tournées sont remises droites.');
   warnings.push(...imagesIgnorées(ctx.imagesIgnorées));
   return { doc, warnings: [...new Set(warnings)] };
 }

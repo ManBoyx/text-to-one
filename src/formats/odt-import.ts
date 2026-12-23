@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/core';
-import { graphiqueEnAdresse, nettoyerGraphique } from '../shared/graphiques';
+import { dessinDImage } from '../shared/blocs-texte';
+import { nettoyerGraphique } from '../shared/graphiques';
 import { nomDAncre } from '../shared/renvois';
 import { formuleValide } from '../shared/math';
 import { bandeVide, nettoyerPage, pageParDéfaut, type Bande, type Commentaire, type MiseEnPage } from '../shared/mise-en-page';
@@ -289,7 +290,7 @@ class Lecture {
       const graphique = nettoyerGraphique(lireGraphiqueOdf(racine ?? null)?.graphique);
       if (graphique?.séries.length) {
         const [width, height] = [largeur || 480, hauteur || 288];
-        return [{ type: 'image', attrs: { src: graphiqueEnAdresse(graphique, width, height), alt: premier(e, 'desc')?.textContent || graphique.titre || '', width, height, ...(habillage ? { habillage } : {}), graphique } }];
+        return [{ type: 'image', attrs: { src: dessinDImage({ graphique, width, height }), alt: premier(e, 'desc')?.textContent || graphique.titre || '', width, height, ...(habillage ? { habillage } : {}), graphique } }];
       }
     }
     const zone = premier(e, 'text-box') ?? (e.localName !== 'frame' && descendants(e, 'p').some((p) => p.textContent?.trim()) ? e : undefined);
