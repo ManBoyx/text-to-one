@@ -1,5 +1,5 @@
 import { enCss, type Thème } from '../../formats/slides/couleurs';
-import { pucesDe, styleDuParagraphe, texteDuMorceau, type Origine } from '../../formats/slides/heritage';
+import { espaceEnPoints, pucesDe, styleDuParagraphe, texteDuMorceau, type Origine } from '../../formats/slides/heritage';
 import { PX_PAR_POINT, type LevelStyle, type Paragraph, type RunStyle, type TextBody } from '../../formats/slides/model';
 import { el } from '../ui/dom';
 import { familleDe } from '../ui/polices';
@@ -51,7 +51,7 @@ export function tailleDuParagraphe(p: Paragraph, base: number): number {
   return !morceaux.length ? (p.end?.size ?? base) : morceaux.some((r) => !r.size) ? base : Math.max(...morceaux.map((r) => r.size!));
 }
 
-export function cssDuParagraphe(s: LevelStyle, taille: number, puce: string, c: ContexteDeTexte, premier = taille): Css {
+export function cssDuParagraphe(s: LevelStyle, taille: number, puce: string, c: ContexteDeTexte, tête: RunStyle = {}): Css {
   const css: Css = {
     'font-family': policeCss(s.font, c.thème), 'font-size': enPx(taille), 'font-weight': s.bold ? '700' : '400', 'font-style': s.italic ? 'italic' : 'normal', color: enCss(s.color ?? 'tx1', c.thème),
     'text-align': s.align ?? 'left', 'line-height': s.lineExact ? enPx(s.lineExact) : String(r2((s.line ?? 1) * 1.2)),
@@ -62,13 +62,17 @@ export function cssDuParagraphe(s: LevelStyle, taille: number, puce: string, c: 
   const [m, i] = [s.margin ?? 0, s.indent ?? 0];
   if (m) css[s.rtl ? 'padding-right' : 'padding-left'] = `${r2(m)}px`;
   if (i) css['text-indent'] = `${r2(Math.max(i, -m))}px`;
-  if (s.before) css['padding-top'] = enPx(s.before);
-  if (s.after) css['padding-bottom'] = enPx(s.after);
+  if (s.before) css['padding-top'] = enPx(espaceEnPoints(s.before, taille));
+  if (s.after) css['padding-bottom'] = enPx(espaceEnPoints(s.after, taille));
   if (s.rtl) css.direction = 'rtl';
   if (puce) {
+    // Sans réglage propre, la puce prend l'aspect du premier mot.
     const b = s.bullet ?? {};
+    const premier = tête.size ?? s.size ?? taille;
+    const encre = b.color ?? tête.color;
     css['--puce-largeur'] = `${r2(Math.max(0, Math.min(-i, m)))}px`;
-    if (b.color) css['--puce-couleur'] = enCss(b.color, c.thème);
+    if (encre) css['--puce-couleur'] = enCss(encre, c.thème);
+    if (tête.bold !== undefined && !b.char) css['--puce-graisse'] = tête.bold ? '700' : '400';
     if (b.size || premier !== taille) css['--puce-taille'] = `${r2(((b.size ?? 100) / 100) * (premier / taille))}em`;
     if (b.font) css['--puce-police'] = policeCss(b.font, c.thème);
   }
@@ -93,7 +97,7 @@ export function calculerParagraphes(corps: TextBody, c: ContexteDeTexte): Paragr
     const base = styleDuParagraphe(corps, p, c.origine);
     const taille = tailleDuParagraphe(p, base.size);
     const puce = puces[i] ? puceAffichée(puces[i], base.bullet?.font) : '';
-    const css = cssDuParagraphe(base, taille, puce, c, p.runs[0]?.size ?? base.size);
+    const css = cssDuParagraphe(base, taille, puce, c, p.runs[0] ?? p.end);
     if (!i) delete css['padding-top']; // PowerPoint et LibreOffice ignorent l'espace avant le premier paragraphe
     if (puce && base.bullet?.font && /wingdings|symbol/i.test(base.bullet.font)) delete css['--puce-police'];
     return { css, puce, base, taille };

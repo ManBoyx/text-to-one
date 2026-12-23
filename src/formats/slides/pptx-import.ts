@@ -2,11 +2,12 @@ import { formeConnue } from '../../shared/formes';
 import { MEDIA_MAX_BYTES, mimeDeMédiaParExt } from '../../shared/media';
 import { FormatError } from '../errors';
 import { bytesToDataUrl } from '../images';
+import type { Graphique } from '../../shared/graphiques';
 import { lireGraphique } from '../ooxml/graphique';
 import { lireThème } from '../ooxml/couleurs';
 import { PaquetOoxml, type Relation } from '../ooxml/paquet';
 import { attr, attrNombre, descendants, enfants, estOui, premier } from '../xml';
-import { CLÉS_DE_COULEUR, type CléDeCouleur, type Thème } from './couleurs';
+import { CLÉS_DE_COULEUR, nuancer, type CléDeCouleur, type Thème } from './couleurs';
 import { DEGRÉ, enPx, fondDeThème, lireCorps, lireCouleurDml, lireEffets, lireFond, lireImage, lireLien, lireMise, lireNiveaux, lireParagraphes, lireStyle, lireTrait, perdre, type Effets, type Lecture } from './dml';
 import { lireTracéLibre } from './geometrie';
 import { NIVEAU_DE_BASE, aspectDeCellule, traitCommun } from './heritage';
@@ -102,12 +103,14 @@ class LecteurDePage {
     }, []);
     const txBody = premier(sp, 'txBody');
     const niveaux = this.page.niveaux.map((n) => (style.encre && !ph ? { ...n, color: style.encre } : n));
+    // La couleur d'un style de forme l'emporte sur celle de l'emplacement.
+    const dePlace = this.niveauxDe(place).map((n) => (style.encre ? { ...n, color: style.encre } : n));
     const zone = attr(premier(sp, 'nvSpPr', 'cNvSpPr'), 'txBox');
     const connecteur = sp.localName === 'cxnSp';
     const o = sansVide<ShapeObject>({
       ...this.identité(sp, l), type: 'shape', ...boîte, shape: formeConnue(nom) ? nom : 'rect', adj: adj.length ? Array.from(adj, (v) => v ?? NaN) : undefined,
       path: libre && lireTracéLibre(libre, boîte.w * 9525, boîte.h * 9525), fill: (fill === undefined ? style.fill : fill) ?? null, stroke: stroke ?? null, ph,
-      text: txBody ? lireCorps(txBody, l, ph ? this.niveauxDe(place) : niveaux, ph ? this.niveauxDe(place) : null) : undefined,
+      text: txBody ? lireCorps(txBody, l, ph ? dePlace : niveaux, ph ? this.niveauxDe(place) : null) : undefined,
       textBox: zone === '1' || zone === 'true' || (ph && nom === 'rect' && !libre) ? true : undefined, ...this.effets(spPr, l, style.effets),
     });
     if (ph && !o.text) o.text = { paragraphs: [{ runs: [] }] };
@@ -235,6 +238,7 @@ class LecteurDePage {
       if (lu) {
         // Une série à la couleur de son rang suit le thème : ce n'est pas une couleur choisie.
         lu.graphique.séries.forEach((s, i) => { if (s.couleur && s.couleur === l.thème.couleurs[`accent${(i % 6) + 1}`]) delete s.couleur; });
+        colorerSelonStyle(lu.graphique, attrNombre(descendants(l.p.racine(cible!), 'style')[0], 'val') ?? 2, l);
         return [{ ...base, type: 'chart', chart: lu.graphique }];
       }
       perdre(l, 'graphique');
@@ -340,6 +344,17 @@ class LecteurDePage {
     }));
     return t;
   }
+}
+
+/** Les anciens styles de graphique « d'une seule couleur » vont du plus foncé au plus clair d'une couleur du thème. */
+function colorerSelonStyle(g: Graphique, style: number, l: Lecture): void {
+  const rang = (style - 1) % 8;
+  if (style > 48 || rang === 1 || g.type === 'secteurs' || g.type === 'anneau') return;
+  const base = rang ? l.thème.couleurs[`accent${rang - 1}`] : (l.thème.couleurs.dk1 ?? '#000000');
+  g.séries.forEach((s, i) => {
+    const part = -70 + (140 * (i + 1)) / (g.séries.length + 1);
+    s.couleur ??= nuancer(base, part, true);
+  });
 }
 
 const arrondi = (s: Stroke | null): unknown => s && { ...s, width: Math.round(s.width * 10) };
@@ -476,12 +491,15 @@ export function importerPptx(octets: Uint8Array): { doc: SlidesDoc; warnings: st
     const carte = Object.fromEntries(Array.from(premier(r, 'clrMap')?.attributes ?? []).map((a) => [a.localName, a.value]));
     const l: Lecture = { p, partie, thème: lireThème(racineThème), racineThème, carte, principal: principal === partie, diapos, pertes };
     const styles = premier(r, 'txStyles');
-    const autres = lireNiveaux(premier(styles, 'otherStyle'), l, lireNiveaux(texteParDéfaut, l, Array.from({ length: 9 }, () => ({ ...NIVEAU_DE_BASE }))));
-    const nu = Array.from({ length: 9 }, () => ({ ...NIVEAU_DE_BASE }));
-    const m: Masque = { l, racine: r, niveaux: { title: lireNiveaux(premier(styles, 'titleStyle'), l, nu), body: lireNiveaux(premier(styles, 'bodyStyle'), l, nu), other: autres } };
+    const m: Masque = { l, racine: r, niveaux: niveauxDuMasque(styles, l) };
     masques.set(partie, m);
     return m;
   };
+  /** Un second masque a ses propres couleurs et polices : elles sont alors écrites en clair, pas par leur nom. */
+  function niveauxDuMasque(styles: Element | undefined, l: Lecture): Masque['niveaux'] {
+    const nu = Array.from({ length: 9 }, () => ({ ...NIVEAU_DE_BASE, ...(l.principal ? {} : { color: l.thème.couleurs[l.carte.tx1 ?? 'dk1'] ?? '#000000', font: nettoyerPolice(l.thème.policeTexte) ?? '+texte' }) }));
+    return { title: lireNiveaux(premier(styles, 'titleStyle'), l, nu), body: lireNiveaux(premier(styles, 'bodyStyle'), l, nu), other: lireNiveaux(premier(styles, 'otherStyle'), l, lireNiveaux(texteParDéfaut, l, nu)) };
+  }
   const fondDePage = (r: Element, l: Lecture): Fill | undefined => {
     const bg = premier(r, 'cSld', 'bg');
     if (!bg) return undefined;
@@ -492,33 +510,40 @@ export function importerPptx(octets: Uint8Array): { doc: SlidesDoc; warnings: st
 
   // ----- Dispositions -----
   const dispositions = new Map<string, SlideLayout>();
-  const disposition = (partie: string): SlideLayout | undefined => {
-    const connue = dispositions.get(partie);
+  const niveauxDe = new Map<SlideLayout | undefined, Masque['niveaux']>();
+  /** `page` : une diapositive qui change la correspondance des couleurs a droit à sa propre variante de la disposition. */
+  const disposition = (partie: string, page?: Element): SlideLayout | undefined => {
+    const remplacée = page && premier(page, 'clrMapOvr', 'overrideClrMapping');
+    const clé = remplacée ? `${partie} ${Array.from(remplacée.attributes).map((a) => a.value).join(' ')}` : partie;
+    const connue = dispositions.get(clé);
     if (connue) return connue;
     const r = p.racine(partie);
     const partieMasque = p.liée(partie, 'slideMaster');
-    const m = partieMasque ? masque(partieMasque) : null;
+    let m = partieMasque ? masque(partieMasque) : null;
     if (!r || !m) return undefined;
-    const l: Lecture = { ...m.l, partie, ...surcharge(r, m.l) };
-    const phMasque = (type: string): Element | undefined => descendants(premier(m.racine, 'cSld', 'spTree'), 'sp').find((sp) => { const ph = lirePh(sp); return ph && familleDePlace(ph.type) === familleDePlace(type); });
+    const l: Lecture = { ...m.l, partie, ...surcharge(remplacée ? page : r, m.l) };
+    if (l.carte !== m.l.carte) m = { racine: m.racine, l: { ...m.l, carte: l.carte, principal: false }, niveaux: niveauxDuMasque(premier(m.racine, 'txStyles'), l) };
+    const { niveaux, racine: racineMasque, l: lMasque } = m;
+    const phMasque = (type: string): Element | undefined => descendants(premier(racineMasque, 'cSld', 'spTree'), 'sp').find((sp) => { const ph = lirePh(sp); return ph && familleDePlace(ph.type) === familleDePlace(type); });
     const places = descendants(premier(r, 'cSld', 'spTree'), 'sp').flatMap((sp): Place[] => {
       const ph = lirePh(sp);
       if (!ph) return [];
       const du = phMasque(ph.type);
       const boîte = lireXfrm(premier(sp, 'spPr', 'xfrm')) ?? lireXfrm(premier(du, 'spPr', 'xfrm')) ?? { x: width * 0.1, y: height * 0.1, w: width * 0.8, h: height * 0.2 };
       const famille = familleDePlace(ph.type);
-      const base = famille === 'title' ? m.niveaux.title : famille === 'body' ? m.niveaux.body : m.niveaux.other;
-      const niveaux = lireNiveaux(premier(sp, 'txBody', 'lstStyle'), l, lireNiveaux(premier(du, 'txBody', 'lstStyle'), m.l, base));
+      const base = famille === 'title' ? niveaux.title : famille === 'body' ? niveaux.body : niveaux.other;
+      const siens = lireNiveaux(premier(sp, 'txBody', 'lstStyle'), l, lireNiveaux(premier(du, 'txBody', 'lstStyle'), lMasque, base));
       const invite = attr(premier(sp, 'nvSpPr', 'nvPr', 'ph'), 'hasCustomPrompt') === '1' ? texteDe({ paragraphs: lireParagraphes(premier(sp, 'txBody'), l) }).split('\n')[0] : undefined;
       return [sansVide<Place>({
-        ph, x: boîte.x, y: boîte.y, w: boîte.w, h: boîte.h, rot: boîte.rot, prompt: invite || (INVITES[ph.type] ?? 'Texte'), text: { ...lireMise(premier(du, 'txBody', 'bodyPr')), ...lireMise(premier(sp, 'txBody', 'bodyPr')), levels: famille === 'body' ? niveaux : [niveaux[0]] },
+        ph, x: boîte.x, y: boîte.y, w: boîte.w, h: boîte.h, rot: boîte.rot, prompt: invite || (INVITES[ph.type] ?? 'Texte'), text: { ...lireMise(premier(du, 'txBody', 'bodyPr')), ...lireMise(premier(sp, 'txBody', 'bodyPr')), levels: famille === 'body' ? siens : [siens[0]] },
         fill: lireFond(premier(sp, 'spPr'), l) ?? undefined, stroke: lireTrait(premier(sp, 'spPr', 'ln'), l) ?? undefined,
       })];
     });
-    const lecteur = (l2: Lecture): LecteurDePage => new LecteurDePage({ l: l2, niveaux: m.niveaux.other, noms: new Map() }, true);
-    const décorDuMasque = attr(r, 'showMasterSp') === '0' ? [] : lecteur(m.l).objets(premier(m.racine, 'cSld', 'spTree'), m.l);
-    const d = sansVide<SlideLayout>({ id: `l${dispositions.size + 1}`, name: attr(premier(r, 'cSld'), 'name') || 'Disposition', kind: ({ tx: 'obj' } as Record<string, string>)[attr(r, 'type') ?? ''] ?? attr(r, 'type') ?? 'cust', background: fondDePage(r, l) ?? fondDePage(m.racine, m.l), objects: [...décorDuMasque, ...lecteur(l).objets(premier(r, 'cSld', 'spTree'), l)], places });
-    dispositions.set(partie, d);
+    const lecteur = (l2: Lecture): LecteurDePage => new LecteurDePage({ l: l2, niveaux: niveaux.other, noms: new Map() }, true);
+    const décorDuMasque = attr(r, 'showMasterSp') === '0' ? [] : lecteur(lMasque).objets(premier(racineMasque, 'cSld', 'spTree'), lMasque);
+    const d = sansVide<SlideLayout>({ id: `l${dispositions.size + 1}`, name: attr(premier(r, 'cSld'), 'name') || 'Disposition', kind: ({ tx: 'obj' } as Record<string, string>)[attr(r, 'type') ?? ''] ?? attr(r, 'type') ?? 'cust', background: fondDePage(r, l) ?? fondDePage(racineMasque, lMasque), objects: [...décorDuMasque, ...lecteur(l).objets(premier(r, 'cSld', 'spTree'), l)], places });
+    dispositions.set(clé, d);
+    niveauxDe.set(d, niveaux);
     return d;
   };
   /** Une page peut remplacer la correspondance des couleurs de son masque : ses noms de couleur ne sont alors plus ceux du document. */
@@ -533,12 +558,12 @@ export function importerPptx(octets: Uint8Array): { doc: SlidesDoc; warnings: st
     try {
       const r = p.racine(partie)!;
       const partieDisposition = p.liée(partie, 'slideLayout');
-      const d = partieDisposition ? disposition(partieDisposition) : undefined;
+      const d = partieDisposition ? disposition(partieDisposition, r) : undefined;
       const m = partieDisposition ? masques.get(p.liée(partieDisposition, 'slideMaster') ?? '') : undefined;
       const base: Lecture = m?.l ?? { p, partie, thème: lireThème(null), racineThème: null, carte: {}, principal: false, diapos, pertes };
       const l: Lecture = { ...base, partie, ...surcharge(r, base) };
       const noms = new Map<string, string>();
-      const lecteur = new LecteurDePage({ l, niveaux: m?.niveaux.other ?? lireNiveaux(texteParDéfaut, l, Array.from({ length: 9 }, () => ({ ...NIVEAU_DE_BASE }))), disposition: d, noms });
+      const lecteur = new LecteurDePage({ l, niveaux: niveauxDe.get(d)?.other ?? lireNiveaux(texteParDéfaut, l, Array.from({ length: 9 }, () => ({ ...NIVEAU_DE_BASE }))), disposition: d, noms });
       const objects = lecteur.objets(premier(r, 'cSld', 'spTree'), l);
       const parId = new Map([...tousLesObjets(objects)].map((o) => [o.id, o]));
       for (const o of parId.values()) {

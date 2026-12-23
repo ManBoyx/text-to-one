@@ -36,7 +36,7 @@ export function créerPaletteDeThème(o: OptionsPaletteDeThème, fermer: () => v
   const grille = el('div', 'swatches swatches-theme');
   for (const n of NUANCES) for (const clé of COLONNES) {
     const couleur = n ? `${clé}:${n}` : clé;
-    const b = el('button', `swatch${lue && couleur === `${lue.base}${lue.nuance ? `:${lue.nuance}` : ''}` ? ' is-current' : ''}`);
+    const b = el('button', `swatch${lue && couleur === `${lue.base}${lue.nuance ? `${lue.mélange ? '~' : ':'}${lue.nuance}` : ''}` ? ' is-current' : ''}`);
     b.type = 'button';
     b.dataset.couleur = couleur;
     b.title = nomDeCouleur(couleur);

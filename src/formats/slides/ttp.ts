@@ -57,7 +57,7 @@ function puce(v: unknown): Bullet | null | undefined {
 export function styleDeParagraphe(o: Brut): ParaStyle {
   return sansVide({
     align: parmi(o.align, ALIGNEMENTS), bullet: puce(o.bullet), margin: nombreOuRien(o.margin, 0, 4000), indent: nombreOuRien(o.indent, -4000, 4000), line: nombreOuRien(o.line, 0.1, 10), lineExact: nombreOuRien(o.lineExact, 1, 2000),
-    before: nombreOuRien(o.before, 0, 2000), after: nombreOuRien(o.after, 0, 2000), rtl: oui(o.rtl),
+    before: nombreOuRien(o.before, -1000, 2000), after: nombreOuRien(o.after, -1000, 2000), rtl: oui(o.rtl),
   });
 }
 const niveau = (v: unknown): LevelStyle => ({ ...styleDeParagraphe(objetBrut(v)), ...styleDeMorceau(objetBrut(v)) });

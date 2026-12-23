@@ -316,7 +316,7 @@ export function mettreÀLÉchelle(objets: SlideObject[], k: number, dx = 0, dy =
 }
 function agrandirNiveau(n: LevelStyle, k: number): void {
   agrandirStyle(n, k);
-  for (const c of ['margin', 'indent', 'before', 'after', 'lineExact'] as const) if (n[c]) n[c] = Math.round(n[c]! * k * 10) / 10;
+  for (const c of ['margin', 'indent', 'before', 'after', 'lineExact'] as const) if (n[c] && !(n[c]! < 0 && (c === 'before' || c === 'after'))) n[c] = Math.round(n[c]! * k * 10) / 10;
 }
 
 /** Change la taille des diapositives ; tout est réduit ou agrandi pour tenir, et recentré. */

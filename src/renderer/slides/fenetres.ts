@@ -1,6 +1,7 @@
 import { Minus, Plus } from 'lucide';
 import { CLÉS_DE_COULEUR, NOMS_DE_COULEUR, type CléDeCouleur, type Thème } from '../../formats/slides/couleurs';
 import { texteDe, titreDe, tousLesTextes, type ShapeObject } from '../../formats/slides/model';
+import { espaceEnPoints } from '../../formats/slides/heritage';
 import { FORMATS, changerTaille, lirePied, écrirePied } from '../../formats/slides/themes';
 import { nettoyerLien } from '../../formats/slides/ttp';
 import { TYPES_DE_GRAPHIQUE, dessinerGraphique, type Graphique, type TypeDeGraphique } from '../../shared/graphiques';
@@ -121,14 +122,15 @@ export async function ouvrirNuméroDeDépart(a: Atelier): Promise<void> {
 export async function ouvrirParagraphe(a: Atelier): Promise<void> {
   const s = a.scène.étatDuTexte();
   if (!s) return;
+  const [avant, après] = [espaceEnPoints(s.before, s.size ?? 18), espaceEnPoints(s.after, s.size ?? 18)];
   const r = await ouvrirFormulaire({
     titre: 'Paragraphe',
     champs: [
       { id: 'align', libellé: 'Alignement', type: 'choix', valeur: s.align ?? 'left', options: [['left', 'À gauche'], ['center', 'Centré'], ['right', 'À droite'], ['justify', 'Justifié']] },
       { id: 'margin', libellé: 'Retrait à gauche', type: 'nombre', valeur: enCm(s.margin ?? 0), min: 0, max: 20, pas: 0.1, unité: 'cm', demi: true },
       { id: 'indent', libellé: 'Première ligne', type: 'nombre', valeur: enCm(s.indent ?? 0), min: -10, max: 10, pas: 0.1, unité: 'cm', demi: true },
-      { id: 'before', libellé: 'Espace avant', type: 'nombre', valeur: s.before ?? 0, min: 0, max: 200, unité: 'pt', demi: true },
-      { id: 'after', libellé: 'Espace après', type: 'nombre', valeur: s.after ?? 0, min: 0, max: 200, unité: 'pt', demi: true },
+      { id: 'before', libellé: 'Espace avant', type: 'nombre', valeur: avant, min: 0, max: 200, unité: 'pt', demi: true },
+      { id: 'after', libellé: 'Espace après', type: 'nombre', valeur: après, min: 0, max: 200, unité: 'pt', demi: true },
       { id: 'line', libellé: 'Interligne', type: 'nombre', valeur: Math.round((s.line ?? 1) * 100) / 100, min: 0.5, max: 5, pas: 0.05, aide: '1 pour un interligne simple', demi: true },
     ],
   });
@@ -136,7 +138,7 @@ export async function ouvrirParagraphe(a: Atelier): Promise<void> {
   const v = r.valeurs;
   a.scène.paragrapher(({ style }) => {
     const { lineExact: _l, ...reste } = style;
-    return { style: { ...reste, align: v.align as 'left', margin: enPx(Number(v.margin)), indent: enPx(Number(v.indent)), before: Number(v.before), after: Number(v.after), line: Number(v.line) || 1 } };
+    return { style: { ...reste, align: v.align as 'left', margin: enPx(Number(v.margin)), indent: enPx(Number(v.indent)), before: Number(v.before) === avant ? style.before : Number(v.before), after: Number(v.after) === après ? style.after : Number(v.after), line: Number(v.line) || 1 } };
   });
 }
 

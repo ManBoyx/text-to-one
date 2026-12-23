@@ -421,7 +421,7 @@
   font-family: var(--puce-police, inherit);
   font-size: var(--puce-taille, 1em);
   font-style: normal;
-  font-weight: inherit;
+  font-weight: var(--puce-graisse, inherit);
   text-decoration: none;
   text-indent: 0;
   white-space: pre;

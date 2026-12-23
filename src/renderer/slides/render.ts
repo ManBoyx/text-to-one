@@ -1,6 +1,6 @@
 import { BarChart3, Film, Image as IcôneImage, Music, Pause, Play, Table as IcôneTableau } from 'lucide';
 import { résoudre, enCss, enHex, teinter, type Thème } from '../../formats/slides/couleurs';
-import { aspectDeCellule, fondDe, miseEnPage, origineDe, traitCommun, type Origine } from '../../formats/slides/heritage';
+import { aspectDeCellule, fondDe, miseEnPage, origineDe, styleDuParagraphe, traitCommun, type Origine } from '../../formats/slides/heritage';
 import { estVideTexte, type Cell, type Dash, type Fill, type ImageObject, type LineEnd, type MediaObject, type ShapeObject, type Slide, type SlideObject, type SlidesDoc, type Stroke, type TableObject, type TextBody, type ChartObject } from '../../formats/slides/model';
 import { dispositionDe, familleDePlace, placeDe } from '../../formats/slides/themes';
 import { cadreDuTexte, estLigne, lireTracé, tracerForme, étirer, type Trait } from '../../shared/formes';
@@ -194,7 +194,7 @@ export function cadreDeTexte(o: ShapeObject, corps: TextBody, c: Contexte, origi
   const bloc = el('div', 'txt-corps');
   if (corps.scale && corps.scale < 1) bloc.style.setProperty('--e', String(corps.scale));
   if (mise.columns && mise.columns > 1) Object.assign(bloc.style, { columnCount: String(mise.columns), columnGap: '24px' });
-  if (!mise.wrap) bloc.style.alignSelf = { left: 'flex-start', center: 'center', right: 'flex-end', justify: 'flex-start' }[corps.paragraphs[0]?.align ?? 'left'];
+  if (!mise.wrap) bloc.style.alignSelf = { left: 'flex-start', center: 'center', right: 'flex-end', justify: 'flex-start' }[styleDuParagraphe(corps, corps.paragraphs[0] ?? { runs: [] }, origine).align];
   bloc.append(...rendreParagraphes(corps, contexteDeTexte(c, origine)));
   cadre.append(bloc);
   return cadre;

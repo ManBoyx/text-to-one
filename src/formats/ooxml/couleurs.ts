@@ -1,4 +1,4 @@
-import { mixer, toHex, toRgb, type Rgb } from '../../shared/themes';
+import { toHex, toRgb, type Rgb } from '../../shared/themes';
 import { attr, attrNombre, enfants, premier } from '../xml';
 
 /** Les couleurs et polices d'un thème Office : « dk1 », « lt1 », « accent1 »… → « #rrggbb ». */
@@ -59,6 +59,14 @@ export function depuisTsl([t, s, l]: [number, number, number]): Rgb {
 }
 const borner = (v: number): number => Math.max(0, Math.min(1, v));
 
+/** « tint » et « shade » se calculent en lumière linéaire, comme dans Office : `part` est ce qui reste de la couleur. */
+export function mixerLumière(cible: 0 | 1, hex: string, part: number): string {
+  return toHex(toRgb(hex).map((c) => {
+    const l = (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4) * part + cible * (1 - part);
+    return 255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
+  }) as Rgb);
+}
+
 /**
  * Lit une couleur DrawingML : `parent` contient srgbClr, schemeClr, sysClr… avec ses nuances (lumMod, tint, alpha…).
  * `carte` remplace la correspondance tx1 → dk1 quand le masque en donne une autre ; `phClr` est la couleur du modèle de forme.
@@ -79,8 +87,8 @@ export function couleurDrawingML(parent: Element | null | undefined, thème: Th�
   for (const m of enfants(e)) {
     const v = (attrNombre(m, 'val') ?? 0) / 100000;
     if (m.localName === 'alpha') alpha = borner(v);
-    else if (m.localName === 'tint') hex = mixer('#ffffff', hex, borner(v));
-    else if (m.localName === 'shade') hex = mixer('#000000', hex, borner(v));
+    else if (m.localName === 'tint') hex = mixerLumière(1, hex, borner(v));
+    else if (m.localName === 'shade') hex = mixerLumière(0, hex, borner(v));
     else if (/^(lum|sat|hue)(Mod|Off)$/.test(m.localName)) {
       const tsl = versTsl(toRgb(hex));
       const i = m.localName.startsWith('hue') ? 0 : m.localName.startsWith('sat') ? 1 : 2;

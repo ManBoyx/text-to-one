@@ -1,7 +1,9 @@
+import { toRgb } from '../../shared/themes';
+import { dataUrlToBytes, readImageSize } from '../images';
 import type { PaquetOoxml } from '../ooxml/paquet';
 import { CORRESPONDANCE, couleurDrawingML, type ThèmeOffice } from '../ooxml/couleurs';
 import { attr, attrNombre, descendants, enfants, estOui, premier } from '../xml';
-import { avecOpacité, lireCouleur, nuancer, écrireCouleur, type Couleur } from './couleurs';
+import { avecOpacité, lireCouleur, nuancer, écrireCouleur, type Couleur, type CouleurLue } from './couleurs';
 import { sansVide, type Bullet, type Dash, type Fill, type GradientStop, type LevelStyle, type LineEnd, type NumStyle, type Paragraph, type Run, type RunStyle, type Shadow, type Stroke, type TextBody, type TextLayout } from './model';
 import { nettoyerLien, nettoyerPolice } from './ttp';
 
@@ -33,8 +35,8 @@ export interface Lecture {
 export const perdre = (c: Lecture, quoi: string): void => void c.pertes.set(quoi, (c.pertes.get(quoi) ?? 0) + 1);
 
 const enHexa = (c: Couleur, l: Lecture): string => {
-  const { base, nuance } = lireCouleur(c);
-  return nuancer(base.startsWith('#') ? base : (l.thème.couleurs[l.carte[base] ?? CORRESPONDANCE[base] ?? base] ?? '#000000'), nuance);
+  const { base, nuance, mélange } = lireCouleur(c);
+  return nuancer(base.startsWith('#') ? base : (l.thème.couleurs[l.carte[base] ?? CORRESPONDANCE[base] ?? base] ?? '#000000'), nuance, mélange);
 };
 
 /** Une couleur DrawingML ; elle garde son nom de thème quand sa nuance s'écrit simplement. */
@@ -43,23 +45,26 @@ export function lireCouleurDml(parent: Element | null | undefined, l: Lecture): 
   if (!e) return null;
   if (e.localName === 'schemeClr' && (l.principal || attr(e, 'val') === 'phClr')) {
     let nom = attr(e, 'val') ?? '';
-    let départ = { base: '', nuance: 0, opacité: 100 };
+    let départ: CouleurLue = { base: '', nuance: 0, opacité: 100 };
     if (nom === 'phClr') départ = lireCouleur(l.phClr ?? 'tx1');
     else {
       if (/^(dk|lt)[12]$/.test(nom)) nom = Object.keys(l.carte).find((k) => l.carte[k] === nom) ?? nom;
       départ.base = nom;
     }
     if (/^(tx[12]|bg[12]|accent[1-6]|hlink|folHlink)$/.test(départ.base) || départ.base.startsWith('#')) {
-      let [mod, off, opacité, simple] = [1, 0, départ.opacité, true];
+      let [mod, off, opacité, simple, mélange] = [1, 0, départ.opacité, true, 0];
       for (const m of enfants(e)) {
         const v = (attrNombre(m, 'val') ?? 0) / 100000;
         if (m.localName === 'lumMod') mod *= v;
         else if (m.localName === 'lumOff') off += v;
         else if (m.localName === 'alpha') opacité = Math.round(opacité * v);
+        else if ((m.localName === 'tint' || m.localName === 'shade') && !mélange && v > 0 && v <= 1) mélange = Math.round((1 - v) * 100) * (m.localName === 'tint' ? 1 : -1);
         else simple = false;
       }
+      if (simple && mélange && !départ.nuance && mod === 1 && !off) return écrireCouleur({ base: départ.base, nuance: mélange, mélange: true, opacité });
       const nuance = off ? off : mod - 1;
-      if (simple && mod <= 1 && (!off || Math.abs(mod + off - 1) < 0.011) && (!départ.nuance || !nuance)) return écrireCouleur({ base: départ.base, nuance: départ.nuance || Math.max(-99, Math.min(99, Math.round(nuance * 100))), opacité });
+      if (mélange) simple = false;
+      if (simple && mod <= 1 && (!off || Math.abs(mod + off - 1) < 0.011) && (!départ.nuance || !nuance)) return écrireCouleur({ base: départ.base, mélange: départ.mélange, nuance: départ.nuance || Math.max(-99, Math.min(99, Math.round(nuance * 100))), opacité });
     }
   }
   const c = couleurDrawingML(parent, l.thème, l.carte, enHexa(l.phClr ?? 'tx1', l));
@@ -74,9 +79,26 @@ export function lireImage(l: Lecture, blip: Element | undefined): string | null 
   for (const e of [svg, blip]) {
     const r = l.p.relations(l.partie).get(attr(e, 'embed') ?? '');
     const image = r && !r.externe ? l.p.image(r.cible) : null;
-    if (image) return image;
+    if (image) return bicolore(image, premier(blip, 'duotone'), l);
   }
   return null;
+}
+
+/** Une image en deux tons (les fonds de nombreux thèmes) : ses gris passent d'une couleur à l'autre. */
+function bicolore(src: string, duotone: Element | undefined, l: Lecture): string {
+  const tons = enfants(duotone).map((e) => {
+    const boîte = e.ownerDocument.createElement('boite');
+    boîte.append(e.cloneNode(true));
+    const c = lireCouleurDml(boîte, l);
+    return c && toRgb(enHexa(c, l)).map((v) => Math.round((v / 255) * 1000) / 1000);
+  });
+  const [a, b] = tons;
+  const octets = dataUrlToBytes(src);
+  const taille = octets && !/svg/.test(octets.mime) ? readImageSize(octets.bytes) : null;
+  if (!a || !b || !taille) return src;
+  const { width: w, height: h } = taille;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><filter id="t" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix values="${'.2126 .7152 .0722 0 0 '.repeat(3)}0 0 0 1 0"/><feComponentTransfer>${['R', 'G', 'B'].map((n, i) => `<feFunc${n} type="table" tableValues="${a[i]} ${b[i]}"/>`).join('')}</feComponentTransfer></filter><image width="${w}" height="${h}" href="${src}" filter="url(#t)"/></svg>`;
+  return `data:image/svg+xml;base64,${btoa(svg)}`;
 }
 
 /** undefined : rien n'est dit ; null : aucun fond. */
@@ -117,7 +139,7 @@ export function lireTrait(ln: Element | undefined, l: Lecture, base?: Stroke | n
   if (!ln) return base;
   const fond = lireFond(ln, l);
   if (fond === null) return null;
-  const color = typeof fond === 'string' ? fond : fond?.type === 'gradient' ? fond.stops[0].color : base?.color;
+  const color = typeof fond === 'string' ? fond : fond?.type === 'gradient' ? fond.stops.reduce((a, s) => (lireCouleur(s.color).opacité > lireCouleur(a).opacité ? s.color : a), fond.stops[0].color) : base?.color;
   if (!color) return base === undefined ? undefined : null;
   const tiret = attr(premier(ln, 'prstDash'), 'val') ?? (premier(ln, 'custDash') ? 'dash' : undefined);
   return sansVide<Stroke>({ color, width: attrNombre(ln, 'w') !== undefined ? Math.max(0.5, enPx(attrNombre(ln, 'w'))) : (base?.width ?? 1), dash: tiret ? TIRETS[tiret] : base?.dash, head: premier(ln, 'headEnd') ? bout(premier(ln, 'headEnd')) : base?.head, tail: premier(ln, 'tailEnd') ? bout(premier(ln, 'tailEnd')) : base?.tail, double: attr(ln, 'cmpd') && attr(ln, 'cmpd') !== 'sng' ? true : undefined });
@@ -212,11 +234,12 @@ export function lireMorceau(rPr: Element | undefined, l: Lecture): RunStyle {
 /** Les propriétés d'un paragraphe ou d'un niveau ; `parent` complète une puce dont seule la couleur ou la taille change. */
 export function lireParagraphe(pPr: Element | undefined, l: Lecture, parent: LevelStyle = {}, taille = 18): LevelStyle {
   if (!pPr) return {};
+  // En pourcentage de la ligne, l'espace reste lié à la taille du texte (voir `espaceEnPoints`).
   const espace = (nom: string): number | undefined => {
     const e = premier(pPr, nom);
     const pts = attrNombre(premier(e, 'spcPts'), 'val');
     const pct = attrNombre(premier(e, 'spcPct'), 'val') ?? parseFloat(attr(premier(e, 'spcPct'), 'val') ?? '');
-    return pts !== undefined ? pts / 100 : Number.isFinite(pct) ? Math.round((/%/.test(attr(premier(e, 'spcPct'), 'val') ?? '') ? pct / 100 : pct / 100000) * taille * 1.2 * 10) / 10 : undefined;
+    return pts !== undefined ? pts / 100 : Number.isFinite(pct) ? -Math.round(/%/.test(attr(premier(e, 'spcPct'), 'val') ?? '') ? pct : pct / 1000) || 0 : undefined;
   };
   const interligne = premier(pPr, 'lnSpc');
   const pct = attr(premier(interligne, 'spcPct'), 'val');
@@ -309,5 +332,8 @@ export function lireCorps(txBody: Element | undefined, l: Lecture, niveaux: Leve
   const max = Math.max(0, ...paragraphs.map((p) => p.level ?? 0));
   const NU: LevelStyle = { font: '+texte', size: 18, color: 'tx1', align: 'left', line: 1, before: 0, after: 0, margin: 0, indent: 0 };
   const échelle = attrNombre(premier(bodyPr, 'normAutofit'), 'fontScale');
+  // PowerPoint a aussi resserré les lignes pour que tout tienne.
+  const serré = 1 - Math.min(0.5, (attrNombre(premier(bodyPr, 'normAutofit'), 'lnSpcReduction') ?? 0) / 100000);
+  if (serré < 1) for (const p of paragraphs) if (!p.lineExact) p.line = Math.round((p.line ?? propres[p.level ?? 0]?.line ?? 1) * serré * 1000) / 1000;
   return sansVide<TextBody>({ ...lireMise(bodyPr), levels: réduireNiveaux(propres, max, (n) => (hérité ? { ...NU, ...hérité[n] } : NU)), paragraphs, scale: échelle && échelle < 100000 ? échelle / 100000 : undefined });
 }

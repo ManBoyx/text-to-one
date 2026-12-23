@@ -15,9 +15,9 @@ export interface Écriture {
 }
 
 export function couleur(c: Couleur, opacité = 1): string {
-  const { base, nuance, opacité: o } = lireCouleur(c);
+  const { base, nuance, mélange, opacité: o } = lireCouleur(c);
   const alpha = Math.round(o * opacité);
-  const mods = (nuance > 0 ? `<a:lumMod val="${pour(100 - nuance)}"/><a:lumOff val="${pour(nuance)}"/>` : nuance < 0 ? `<a:lumMod val="${pour(100 + nuance)}"/>` : '') + (alpha < 100 ? `<a:alpha val="${pour(alpha)}"/>` : '');
+  const mods = (mélange && nuance ? (nuance > 0 ? `<a:tint val="${pour(100 - nuance)}"/>` : `<a:shade val="${pour(100 + nuance)}"/>`) : nuance > 0 ? `<a:lumMod val="${pour(100 - nuance)}"/><a:lumOff val="${pour(nuance)}"/>` : nuance < 0 ? `<a:lumMod val="${pour(100 + nuance)}"/>` : '') + (alpha < 100 ? `<a:alpha val="${pour(alpha)}"/>` : '');
   return base.startsWith('#') ? `<a:srgbClr val="${base.slice(1).toUpperCase()}">${mods}</a:srgbClr>` : `<a:schemeClr val="${base}">${mods}</a:schemeClr>`;
 }
 export const plein = (c: Couleur, opacité = 1): string => `<a:solidFill>${couleur(c, opacité)}</a:solidFill>`;
@@ -84,7 +84,7 @@ function puce(b: Bullet | null | undefined): string {
 const ALIGNEMENT = { left: 'l', center: 'ctr', right: 'r', justify: 'just' };
 function propriétésDeParagraphe(balise: string, p: ParaStyle, level = 0, suite = ''): string {
   const a = [p.margin === undefined ? '' : ` marL="${emu(p.margin)}"`, level ? ` lvl="${level}"` : '', p.indent === undefined ? '' : ` indent="${emu(p.indent)}"`, p.align ? ` algn="${ALIGNEMENT[p.align]}"` : '', p.rtl ? ' rtl="1"' : ''].join('');
-  const points = (nom: string, v: number | undefined): string => (v === undefined ? '' : `<a:${nom}><a:spcPts val="${Math.round(v * 100)}"/></a:${nom}>`);
+  const points = (nom: string, v: number | undefined): string => (v === undefined ? '' : v < 0 ? `<a:${nom}><a:spcPct val="${pour(-v)}"/></a:${nom}>` : `<a:${nom}><a:spcPts val="${Math.round(v * 100)}"/></a:${nom}>`);
   const c = (p.lineExact ? points('lnSpc', p.lineExact) : p.line ? `<a:lnSpc><a:spcPct val="${pour(p.line * 100)}"/></a:lnSpc>` : '') + points('spcBef', p.before) + points('spcAft', p.after) + puce(p.bullet) + suite;
   return a || c ? `<a:${balise}${a}${c ? `>${c}</a:${balise}>` : '/>'}` : '';
 }

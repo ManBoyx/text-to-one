@@ -135,7 +135,8 @@ export function lireGraphique(racine: Element | null, thème: ThèmeOffice = TH�
   const horizontal = type.startsWith('barres');
   const [axeX, axeY] = horizontal ? [valeurs, catAxe] : [catAxe, valeurs];
   const position = attr(premier(chart, 'legend', 'legendPos'), 'val') ?? (premier(chart, 'legend') ? 'r' : '');
-  const format = attr(premier(valeurs, 'numFmt'), 'formatCode') ?? descendants(premier(séries.length ? blocs[0] : undefined, 'ser'), 'formatCode')[0]?.textContent ?? '';
+  // Empilé à 100 %, l'axe est en pour cent mais pas les valeurs.
+  const format = (attr(premier(bloc, 'grouping'), 'val') === 'percentStacked' ? null : attr(premier(valeurs, 'numFmt'), 'formatCode')) ?? descendants(premier(séries.length ? blocs[0] : undefined, 'ser'), 'formatCode')[0]?.textContent ?? '';
   const g: Graphique = { type, catégories, séries, légende: position === 'b' ? 'bas' : position === 't' ? 'haut' : position ? 'droite' : 'aucune' };
   const titre = texteDe(premier(chart, 'title')) || (type === 'secteurs' && !estOui(premier(chart, 'autoTitleDeleted')) ? séries[0].nom : '');
   if (titre) g.titre = titre;

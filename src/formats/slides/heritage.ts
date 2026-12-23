@@ -91,7 +91,7 @@ export function fondSombre(doc: SlidesDoc, d: Slide): boolean {
 
 // ---------- Tableaux ----------
 
-const nuance = (c: Couleur, n: number): Couleur => { const l = lireCouleur(c); return `${l.base}:${n}`; };
+const nuance = (c: Couleur, n: number): Couleur => `${lireCouleur(c).base}~${n}`;
 const trait = (color: Couleur, width: number): Stroke => ({ color, width });
 
 export interface AspectDeCellule {
@@ -111,17 +111,16 @@ export function aspectDeCellule(t: TableObject, r: number, c: number): AspectDeC
     const total = !!l.lastRow && finR === R - 1 && r > 0;
     const colonne = (!!l.firstCol && c === 0) || (!!l.lastCol && finC === C - 1);
     const paire = !!l.banded && (r - (l.header ? 1 : 0)) % 2 === 0 && !entête && !total;
-    if (entête || total || colonne) base.style.bold = true;
+    if ((entête || total || colonne) && l.style !== 'grille') base.style.bold = true;
     if (l.style === 'grille') {
       const f = trait('tx1', 1);
       base.borders = { l: f, t: f, r: f, b: f };
-      if (paire) base.fill = nuance(l.color, 80);
     } else if (l.style === 'clair') {
       if (r === 0) base.borders.t = trait(l.color, 1.33);
       if (finR === R - 1) base.borders.b = trait(l.color, 1.33);
       if (entête) base.borders.b = trait(l.color, 1.33);
       if (total) base.borders.t = trait(l.color, 1.33);
-      if (paire) base.fill = nuance(l.color, 85);
+      if (paire) base.fill = nuance(l.color, 80);
     } else {
       const foncé = l.style === 'fonce';
       const f = trait('bg1', 1.33);
@@ -131,7 +130,7 @@ export function aspectDeCellule(t: TableObject, r: number, c: number): AspectDeC
       if (entête || total || colonne) {
         base.fill = foncé ? nuance(l.color, -40) : l.color;
         base.style.color = 'bg1';
-      } else base.fill = foncé ? nuance(l.color, paire ? -20 : 0) : nuance(l.color, paire ? 65 : 82);
+      } else base.fill = foncé ? nuance(l.color, paire ? -20 : 0) : nuance(l.color, paire ? 60 : 80);
       if (foncé) base.style.color = 'bg1';
     }
   }
@@ -143,6 +142,9 @@ export function traitCommun(propre: Stroke | null, voisin: Stroke | null, propre
   if (voisinExplicite && !propreExplicite) return voisin;
   return !propre ? voisin : !voisin ? propre : propre.width >= voisin.width ? propre : voisin;
 }
+
+/** Un espace entre paragraphes, en points : négatif, il est donné en pourcentage de la hauteur de ligne. */
+export const espaceEnPoints = (v: number | undefined, taille: number): number => (!v ? 0 : v < 0 ? Math.round(-v * taille * 0.12) / 10 : v);
 
 /** Le retrait d'une liste, selon la taille du texte et son niveau. */
 export const retraitDeListe = (taille: number, niveau = 0): Pick<LevelStyle, 'margin' | 'indent'> => {
