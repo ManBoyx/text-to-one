@@ -225,6 +225,48 @@ test.describe('outils', () => {
   });
 });
 
+test.describe('retouche d’images', () => {
+  /** Une image de 40 × 20 : moitié gauche rouge, moitié droite noire. */
+  const image = (page: Page) => page.evaluate(() => { const c = Object.assign(document.createElement('canvas'), { width: 40, height: 20 }); const p = c.getContext('2d')!; p.fillStyle = '#f00'; p.fillRect(0, 0, 20, 20); p.fillStyle = '#000'; p.fillRect(20, 0, 20, 20); return c.toDataURL(); });
+  /** La taille réelle de l'image du document, et la couleur d'un point donné en fractions. */
+  const lire = (page: Page, x: number, y: number) => page.evaluate(async ([x, y]) => { const i = document.querySelector<HTMLImageElement>('.document img')!; await i.decode(); const c = Object.assign(document.createElement('canvas'), { width: i.naturalWidth, height: i.naturalHeight }); const p = c.getContext('2d')!; p.drawImage(i, 0, 0); return [i.naturalWidth, i.naturalHeight, ...p.getImageData(Math.floor(c.width * x), Math.floor(c.height * y), 1, 1).data]; }, [x, y] as const);
+
+  test('pivoter, rogner et corriger remplacent l’image, et Annuler la rend', async ({ page }) => {
+    await page.goto('about:blank');
+    const src = await image(page);
+    await ouvrir(page, [p('Avant'), { type: 'paragraph', content: [{ type: 'image', attrs: { src, width: 200, height: 100 } }] }, p('Après')]);
+    const img = document_(page).locator('img[src]');
+    await img.click();
+    await ongletDuRuban(page, 'image');
+    await page.locator('.tb-pivoter').click();
+    await page.getByRole('menuitem', { name: 'Vers la droite' }).click();
+    await expect(img).toHaveAttribute('width', '100');
+    expect(await lire(page, 0.5, 0.25)).toEqual([20, 40, 255, 0, 0, 255]);
+    expect(await lire(page, 0.5, 0.75)).toEqual([20, 40, 0, 0, 0, 255]);
+    await page.keyboard.press('Control+z');
+    await expect(img).toHaveAttribute('width', '200');
+
+    await img.click();
+    await ongletDuRuban(page, 'image');
+    await page.locator('[data-action="image:crop"]').click();
+    const droite = page.locator('.rogneur-poignée.est-d');
+    const cadre = (await page.locator('.rogneur img').boundingBox())!;
+    const prise = (await droite.boundingBox())!;
+    await page.mouse.move(prise.x + 7, prise.y + 7);
+    await page.mouse.down();
+    await page.mouse.move(prise.x + 7 - cadre.width / 2, prise.y + 7, { steps: 3 });
+    await page.mouse.up();
+    await valider(page);
+    await expect(img).toHaveAttribute('width', /^(99|100|101)$/);
+    expect((await lire(page, 0.9, 0.5)).slice(0, 3)).toEqual([20, 20, 255]);
+
+    await page.locator('[data-action="image:adjust"]').click();
+    await page.locator('dialog[open]').getByLabel('Effet').selectOption('gris');
+    await valider(page);
+    await expect.poll(async () => { const [, , r, v, b] = await lire(page, 0.5, 0.5); return r === v && v === b && r > 0; }).toBe(true);
+  });
+});
+
 test.describe('références', () => {
   test('les légendes se numérotent, se listent, et un renvoi y mène', async ({ page }) => {
     await ouvrir(page, [p('Haut'), titre('Le ciel'), p('Fin'), { type: 'pageBreak' }, p('Dessous')]);

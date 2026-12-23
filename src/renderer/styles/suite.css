@@ -913,3 +913,28 @@
     display: none !important;
   }
 }
+
+/* ---------- Retouche d'images ---------- */
+.champ-nombre-groupe .zoom-curseur { flex: 1; width: auto; }
+.champ-curseur-valeur { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+.champ-curseur { flex-direction: row; align-items: center; }
+.champ-curseur .champ-libellé { flex: 0 0 110px; }
+.champ-curseur .champ-nombre-groupe { flex: 1; }
+.retouche-aperçu { display: block; max-width: 100%; max-height: 26vh; margin: 4px auto 0; border-radius: 4px; }
+.rogneur { position: relative; width: fit-content; max-width: 100%; margin: 6px auto; overflow: hidden; line-height: 0; user-select: none; touch-action: none; }
+.rogneur img { display: block; max-width: 100%; max-height: 46vh; pointer-events: none; }
+.rogneur-cadre { position: absolute; box-sizing: border-box; outline: 1px solid #ffffff; box-shadow: 0 0 0 9999px rgba(15, 18, 24, 0.55); cursor: move; }
+.rogneur-cadre[data-forme='rond'] { border-radius: 50%; }
+.rogneur-cadre[data-forme='arrondi'] { border-radius: 12%; }
+.rogneur-poignée { position: absolute; width: 14px; height: 14px; padding: 0; border: 2px solid #1d2330; border-radius: 3px; background: #ffffff; transform: translate(-50%, -50%); }
+.rogneur-poignée:focus-visible { outline: 2px solid #ffffff; outline-offset: 1px; }
+.rogneur-poignée.est-hg, .rogneur-poignée.est-g, .rogneur-poignée.est-bg { left: 7px; }
+.rogneur-poignée.est-h, .rogneur-poignée.est-b { left: 50%; }
+.rogneur-poignée.est-hd, .rogneur-poignée.est-d, .rogneur-poignée.est-bd { left: calc(100% - 7px); }
+.rogneur-poignée.est-hg, .rogneur-poignée.est-h, .rogneur-poignée.est-hd { top: 7px; }
+.rogneur-poignée.est-g, .rogneur-poignée.est-d { top: 50%; }
+.rogneur-poignée.est-bg, .rogneur-poignée.est-b, .rogneur-poignée.est-bd { top: calc(100% - 7px); }
+.rogneur-poignée.est-hg, .rogneur-poignée.est-bd { cursor: nwse-resize; }
+.rogneur-poignée.est-hd, .rogneur-poignée.est-bg { cursor: nesw-resize; }
+.rogneur-poignée.est-h, .rogneur-poignée.est-b { cursor: ns-resize; }
+.rogneur-poignée.est-g, .rogneur-poignée.est-d { cursor: ew-resize; }

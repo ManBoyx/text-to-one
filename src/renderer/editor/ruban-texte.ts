@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core';
 import { CellSelection, selectedRect, isInTable } from '@tiptap/pm/tables';
 import {
   AArrowDown, AArrowUp, AlignCenter, AlignHorizontalSpaceAround, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDownAZ, ArrowDownToLine, ArrowDownZA, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine,
-  BarChart3, Baseline, Bold, BookOpenText, Captions, CaseSensitive, Check, CheckCheck, Columns2, Crosshair, Eraser, FileDiff, FileText, Film, Frame, GitCompareArrows, Grid2x2, Grid2x2X, Heading, Highlighter, Image as IcôneImage, Indent, Italic, LayoutTemplate, Library, Link as IcôneLien, List,
+  BarChart3, Baseline, Bold, BookOpenText, Captions, CaseSensitive, Check, CheckCheck, Columns2, Crosshair, Crop, Eraser, FileDiff, FlipHorizontal2, FlipVertical2, RotateCcw, RotateCw, SunMedium, FileText, Film, Frame, GitCompareArrows, Grid2x2, Grid2x2X, Heading, Highlighter, Image as IcôneImage, Indent, Italic, LayoutTemplate, Library, Link as IcôneLien, List,
   ListOrdered, ListTodo, ListTree, Maximize, MessageSquare, MessageSquarePlus, Minus, Omega, Outdent, PaintBucket, Paintbrush, Palette, PanelBottom, PanelLeft, PanelTop, Pencil, Pilcrow, Plus, Printer, Quote, RectangleHorizontal, RectangleVertical, RemoveFormatting, Replace, Ruler,
   Scaling, Search, SeparatorHorizontal, Settings2, Sigma, SpellCheck, Square, Stamp, Strikethrough, Subscript, Superscript, Table as IcôneTableau, TableCellsMerge, TableCellsSplit, TableProperties, TextCursorInput, Trash2, Underline, Volume2, WholeWord, X, ZoomIn, ZoomOut, CalendarDays, Hash, BookMarked, PanelRight,
 } from 'lucide';
@@ -19,8 +19,9 @@ import type { DéfBouton, Icône, Onglet, ÉlémentDeRuban } from '../ui/ruban';
 import { ouvrirThèmes } from '../ui/theme-dialog';
 import { runAction, type EditorAction, type EditorUi } from './actions';
 import { CASSES, appliquerStyle, changerCasse, changerNoeud, changerPage, changerStyles, changerTaille, formeDeLaSélection, insérerLégende, noeudAutour, pageDuDocument, policeCourante, styleCourant, stylesDuDocument, tailleCourante, type Pinceau } from './commandes-texte';
-import { grilleDeSignes, numéroter, ouvrirImage, ouvrirMiseEnPage, ouvrirNote, ouvrirParagraphe, ouvrirPolice, ouvrirRenvoi, ouvrirSommaire, ouvrirStatistiques, ouvrirStyle, ouvrirZone, retirerNuméros, tournerPage } from './fenetres-texte';
+import { grilleDeSignes, numéroter, ouvrirImage, ouvrirMiseEnPage, ouvrirNote, ouvrirParagraphe, ouvrirPolice, ouvrirRenvoi, ouvrirSommaire, ouvrirStatistiques, ouvrirStyle, ouvrirZone, retirerNuméros, retoucherImage, tournerPage } from './fenetres-texte';
 import { menuDesCitations, menuDesNormes, menuDesSources, ouvrirBibliographie } from './sources';
+import type { Retouche } from '../ui/retouche';
 import { comparerAvec, enTableau, enTexte, trier } from './outils-texte';
 import { listerCommentaires, listerRévisions } from './relecture';
 
@@ -497,6 +498,17 @@ export function ongletsTexte(éditeur: Editor, ui: EditorUi, outils: OutilsDuRub
       groupes: [
         { titre: 'Place dans le texte', icône: IcôneImage, contenu: [{ rangées: [[habiller('image', null, 'Dans la ligne', TextCursorInput), habiller('image', 'gauche', 'À gauche du texte', AlignLeft)], [habiller('image', 'centre', 'Seule au centre', AlignCenter), habiller('image', 'droite', 'À droite du texte', AlignRight)]] }] },
         { titre: 'Taille', contenu: [{ titre: "Taille et description de l'image", libellé: 'Réglages', icône: Settings2, grand: true, action: 'image:settings', faire: () => void ouvrirImage(éditeur) }, { titre: "Reprendre la taille d'origine", libellé: "Taille d'origine", icône: Scaling, grand: true, faire: () => changerNoeud(éditeur, 'image', { width: null, height: null }) }] },
+        {
+          titre: 'Retouche',
+          icône: Crop,
+          contenu: [
+            { titre: "Garder une partie de l'image", libellé: 'Rogner', icône: Crop, grand: true, action: 'image:crop', faire: () => void retoucherImage(éditeur, 'rogner', ui.notify) },
+            { titre: 'Lumière, contraste, couleurs, transparence', libellé: 'Corriger', icône: SunMedium, grand: true, action: 'image:adjust', faire: () => void retoucherImage(éditeur, 'corriger', ui.notify) },
+            { type: 'menu', titre: "Pivoter ou retourner l'image", libellé: 'Pivoter', icône: RotateCw, grand: true, classe: 'tb-pivoter', menu: () => ([
+              ['Vers la droite', RotateCw, { quart: 1 }], ['Vers la gauche', RotateCcw, { quart: 3 }], ['Retourner de gauche à droite', FlipHorizontal2, { miroir: 'h' }], ['Retourner de haut en bas', FlipVertical2, { miroir: 'v' }],
+            ] as [string, Icône, Retouche][]).map(([libellé, icône, r]): Entrée => ({ libellé, icône, faire: () => void retoucherImage(éditeur, r, ui.notify) })) },
+          ],
+        },
         { titre: 'Légende', contenu: [{ titre: "Écrire une légende sous l'image", libellé: 'Légende', icône: Captions, grand: true, faire: () => insérerLégende(éditeur, 'Figure') }] },
         { titre: 'Supprimer', contenu: [{ titre: "Supprimer l'image", libellé: 'Supprimer', icône: Eraser, grand: true, faire: () => chaîne().deleteSelection().run() }] },
       ],

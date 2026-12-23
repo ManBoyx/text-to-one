@@ -20,6 +20,7 @@ export type Champ = ChampCommun &
     | { type: 'texte'; valeur?: string; exemple?: string; suggestions?: string[]; masqué?: boolean }
     | { type: 'zone'; valeur?: string; lignes?: number; exemple?: string }
     | { type: 'nombre'; valeur?: number | null; min?: number; max?: number; pas?: number; unité?: string }
+    | { type: 'curseur'; valeur?: number; min: number; max: number; pas?: number; unité?: string }
     | { type: 'choix'; valeur?: string; options: [string, string][] }
     | { type: 'radio'; valeur?: string; options: [string, string][] }
     | { type: 'case'; valeur?: boolean }
@@ -147,6 +148,23 @@ export function ouvrirFormulaire(o: OptionsFormulaire): Promise<{ valeurs: Valeu
             if (e.value.trim() === '' || !Number.isFinite(e.valueAsNumber)) return null;
             return Math.max(c.min ?? -Infinity, Math.min(c.max ?? Infinity, e.valueAsNumber));
           });
+          break;
+        }
+        case 'curseur': {
+          const groupe = el('span', 'champ-nombre-groupe');
+          const e = el('input', 'zoom-curseur');
+          e.type = 'range';
+          [e.min, e.max, e.step] = [String(c.min), String(c.max), String(c.pas ?? 1)];
+          e.value = String(c.valeur ?? 0);
+          const affiché = el('output', 'champ-unité champ-curseur-valeur');
+          const écrire = () => void (affiché.textContent = `${e.value}${c.unité ? ` ${c.unité}` : ''}`);
+          écrire();
+          e.addEventListener('input', écrire);
+          e.addEventListener('dblclick', () => { e.value = String(c.valeur ?? 0); écrire(); actualiser(); });
+          suivre(e);
+          groupe.append(e, affiché);
+          ligne.append(groupe);
+          lecteurs.set(c.id, () => e.valueAsNumber);
           break;
         }
         case 'choix': {

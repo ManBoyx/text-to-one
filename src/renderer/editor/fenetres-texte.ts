@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/core';
 import { BORDURES, CHAMPS, PAPIERS, bandeVide, nettoyerPage, type Bande, type MiseEnPage } from '../../shared/mise-en-page';
 import { STYLES, listeDesStyles, miseEnForme, type MiseEnFormeDeStyle } from '../../shared/styles-texte';
+import { ouvrirCorrections, ouvrirRognage, retoucher, type Retouche } from '../ui/retouche';
 import { ouvrirFormulaire, type Champ, type Valeurs } from '../ui/formulaire';
 import { chargerPolices, familleDe, optionsDePolices } from '../ui/polices';
 import { el } from '../ui/dom';
@@ -281,6 +282,28 @@ export async function ouvrirImage(éditeur: Editor): Promise<void> {
     else if (Math.abs(hauteur - h) >= 1) largeur = Math.round((hauteur * l) / h);
   }
   changerNoeud(éditeur, 'image', { ...commun, width: largeur, height: hauteur });
+}
+
+/** Retouche l'image choisie : elle est remplacée par le résultat, à la même place et à la même échelle. */
+export async function retoucherImage(éditeur: Editor, quoi: 'rogner' | 'corriger' | Retouche, notify: (n: Notice) => void): Promise<void> {
+  const image = noeudAutour(éditeur, 'image');
+  if (!image) return;
+  const src = String(image.attrs.src);
+  let r: Retouche | null;
+  if (quoi === 'rogner') r = await ouvrirRognage(src);
+  else if (quoi === 'corriger') r = await ouvrirCorrections(src).then((réglages) => réglages && { réglages });
+  else r = quoi;
+  if (!r) return void éditeur.view.focus();
+  try {
+    const neuve = await retoucher(src, r);
+    if (noeudAutour(éditeur, 'image')?.attrs.src !== src) return; // l'image a changé ou n'est plus choisie
+    const [l, h] = [Number(image.attrs.width) || null, Number(image.attrs.height) || null];
+    const [nl, nh] = [l && Math.round(l * (r.cadre?.l ?? 1)), h && Math.round(h * (r.cadre?.h ?? 1))];
+    const couché = r.quart === 1 || r.quart === 3;
+    changerNoeud(éditeur, 'image', { src: neuve, width: couché ? nh : nl, height: couché ? nl : nh });
+  } catch {
+    notify({ kind: 'error', text: "Cette image n'a pas pu être retouchée." });
+  }
 }
 
 export async function ouvrirZone(éditeur: Editor): Promise<void> {
