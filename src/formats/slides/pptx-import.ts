@@ -9,6 +9,7 @@ import { PaquetOoxml, type Relation } from '../ooxml/paquet';
 import { attr, attrNombre, descendants, enfants, estOui, premier } from '../xml';
 import { CLÉS_DE_COULEUR, nuancer, type CléDeCouleur, type Thème } from './couleurs';
 import { DEGRÉ, enPx, fondDeThème, lireCorps, lireCouleurDml, lireEffets, lireFond, lireImage, lireLien, lireMise, lireNiveaux, lireParagraphes, lireStyle, lireTrait, perdre, type Effets, type Lecture } from './dml';
+import { INVITES } from './dispositions-lues';
 import { lireTracéLibre } from './geometrie';
 import { NIVEAU_DE_BASE, aspectDeCellule, traitCommun } from './heritage';
 import { estVideTexte, forme, nouvelId, sansVide, texteDe, tousLesObjets, type Anim, type AnimEffect, type Borders, type Cell, type Fill, type GroupObject, type ImageObject, type LevelStyle, type MediaObject, type Place, type Placeholder, type ShapeObject, type Slide, type SlideLayout, type SlideObject, type SlidesDoc, type Stroke, type TableLook, type TableObject, type TextLayout, type Transition, type TransitionType } from './model';
@@ -445,7 +446,6 @@ function lireLecteurs(racine: Element, noms: Map<string, string>, objets: Map<st
 // ---------- Présentation ----------
 
 const cloner = <T,>(v: T): T => structuredClone(v);
-const INVITES: Record<string, string> = { title: 'Titre', ctrTitle: 'Titre de la présentation', subTitle: 'Sous-titre', pic: 'Image', dt: 'Date', ftr: 'Pied de page', sldNum: 'N°' };
 
 export function importerPptx(octets: Uint8Array): { doc: SlidesDoc; warnings: string[] } {
   const p = new PaquetOoxml(octets, INVALIDE);

@@ -9,13 +9,14 @@ import { enPixels, ouvrirOdf, type DocumentOdf } from '../odf/paquet';
 import { signature } from '../signature';
 import { attr, attrNombre, descendants, enfants, premier } from '../xml';
 import { CLÉS_DE_COULEUR, enHex, type Thème } from './couleurs';
+import { DispositionsLues, INVITES, prendrePlace, type MaîtreLu } from './dispositions-lues';
 import { NIVEAU_DE_BASE, styleDeNiveau } from './heritage';
 import { MAX_OBJECTS, MAX_SLIDES, estVideTexte, nouvelId, sansVide, type Anim, type AnimEffect, type Borders, type Cell, type Direction, type Fill, type ImageObject, type LevelStyle, type MediaObject, type Paragraph, type Place, type Run, type RunStyle, type ShapeObject, type Slide, type SlideLayout, type SlideObject, type SlidesDoc, type Stroke, type TableObject, type TextBody, type TextLayout, type Transition } from './model';
 import { CÔTÉS_ODF, EFFETS_ODF, RÔLES, TRANSITIONS_ODF, retourner } from './odp-commun';
 import { chemin, formeDeLibreOffice, lireGéométrie, nombres } from './odp-geometrie';
 import { RIEN, Styles, hexOdf, lireThèmeOdf, type Aspect } from './odp-styles';
 import { noter, phrasesDePerte, type Pertes } from './pertes';
-import { documentVide, estPied, fabriquerDispositions, objetDePlace } from './themes';
+import { documentVide, estPied, objetDePlace } from './themes';
 import { nettoyerPolice, nettoyerPrésentation } from './ttp';
 
 /** Lecture des présentations OpenDocument (.odp, .otp, .fodp) de LibreOffice, Google Slides ou PowerPoint. */
@@ -24,8 +25,6 @@ const INVALIDE = "Ce fichier n'est pas une présentation OpenDocument valide, ou
 const r1 = (n: number): number => Math.round(n * 10) / 10;
 const r2 = (n: number): number => Math.round(n * 100) / 100;
 
-const INVITES: Record<string, string> = { title: 'Titre', ctrTitle: 'Titre de la présentation', subTitle: 'Sous-titre', pic: 'Image', dt: 'Date', ftr: 'Pied de page', sldNum: 'N°' };
-const NOMS: Record<string, string> = { title: 'Diapositive de titre', obj: 'Titre et contenu', twoObj: 'Deux contenus', titleOnly: 'Titre seul', blank: 'Vide', secHead: 'Titre de section', objTx: 'Contenu avec légende', picTx: 'Image avec légende', twoTxTwoObj: 'Comparaison' };
 
 interface Boîte { x: number; y: number; w: number; h: number; rot?: number; flipH?: boolean; flipV?: boolean }
 
@@ -82,13 +81,7 @@ function écart<T extends object, K extends keyof T>(voulu: T, hérité: Partial
   return r;
 }
 
-interface Maître {
-  nom: string;
-  affiché: string;
-  fond: NonNullable<Fill>;
-  décor: SlideObject[];
-  places: Place[];
-  pieds: Place[];
+interface Maître extends MaîtreLu {
   /** Textes écrits en dur dans les pieds de page du masque. */
   textes: Map<string, TextBody>;
 }
@@ -688,7 +681,7 @@ export function importerOdp(octets: Uint8Array): { doc: SlidesDoc; warnings: str
     const fond = pageMaître(e);
     const lecteur = new LecteurOdp(odf, duMasque, fichiers, pertes, liens, nom);
     lecteur.sombre = estSombre(fond, luminance(thème.colors.tx1) > 0.5);
-    const m: Maître = { nom, affiché: (attr(e, 'display-name') ?? nom).replace(/_20_/g, ' ').replace(/^(Default|Standard|Par défaut)$/, '') , fond, décor: lecteur.objets(e, () => undefined, 0, undefined, true), places: [], pieds: [], textes: new Map() };
+    const m: Maître = { clé: nom, nom: (attr(e, 'display-name') ?? nom).replace(/_20_/g, ' ').replace(/^(Default|Standard|Par défaut)$/, ''), fond, décor: lecteur.objets(e, () => undefined, 0, undefined, true), places: [], pieds: [], textes: new Map() };
     const cadres = enfants(e, 'frame').filter((f) => attr(f, 'class'));
     let rang = 0;
     for (const f of cadres) {
@@ -724,28 +717,14 @@ export function importerOdp(octets: Uint8Array): { doc: SlidesDoc; warnings: str
   };
 
   // ----- Dispositions -----
-  const dispositions: (SlideLayout & { maître: string; signature: string })[] = [];
-  const signatureDe = (places: { ph: { type: string } }[]): string => places.map((p) => (p.ph.type === 'title' || p.ph.type === 'subTitle' ? p.ph.type : 'obj')).sort().join(' ');
-  const genreDe = (s: string): string => (s === 'subTitle title' ? 'title' : s === 'title' ? 'titleOnly' : s === '' ? 'blank' : s === 'obj obj title' ? 'twoObj' : 'obj');
-  const plusieurs = utilisés.size > 1 || elMaîtres.length > 3;
-  const ajouterDisposition = (m: Maître, places: Place[], native: boolean): SlideLayout => {
-    const signature = signatureDe(places);
-    const kind = genreDe(signature);
-    const simple = NOMS[kind] ?? 'Contenu';
-    let name = native && m.affiché ? m.affiché : plusieurs && m.affiché ? `${m.affiché} – ${simple}` : simple;
-    for (let i = 2; dispositions.some((d) => d.name === name); i++) name = `${name.replace(/ \d+$/, '')} ${i}`;
-    const copie = places.map((p) => ({ ...structuredClone(p), ph: kind === 'title' && p.ph.type === 'title' ? { type: 'ctrTitle' } : { ...p.ph } }));
-    const l = sansVide<SlideLayout>({ id: `d${dispositions.length + 1}`, name, kind, background: JSON.stringify(m.fond) === JSON.stringify(doc.background) ? undefined : m.fond, objects: structuredClone(m.décor).map((o) => ({ ...o, id: nouvelId() })), places: [...copie, ...structuredClone(m.pieds)] });
-    dispositions.push({ ...l, maître: m.nom, signature });
-    return dispositions[dispositions.length - 1];
-  };
+  const dispositions = new DispositionsLues(utilisés.size > 1 || elMaîtres.length > 3, doc.background);
   /** Un emplacement que la page maîtresse n'a pas : il emprunte le style du masque qui porte ce rôle. */
   const placeInventée = (m: Maître, e: Element, rôle: string, idx: number): Place => {
     const type = RÔLES[rôle];
     const modèle = m.places.find((p) => p.ph.type === type) ?? (type === 'title' ? undefined : m.places.find((p) => p.ph.type === 'obj'));
     const b = boîteDe(e);
     const suffixe = { title: 'title', subTitle: 'subtitle' }[type] ?? 'outline1';
-    const a = duMasque.aspect('presentation', `${m.nom}-${suffixe}`);
+    const a = duMasque.aspect('presentation', `${m.clé}-${suffixe}`);
     const sombre = estSombre(m.fond, luminance(thème.colors.tx1) > 0.5);
     const seul = modèle && type !== 'subTitle' ? undefined : [sansVide({ ...duMasque.paragraphe(a.p), ...duMasque.lettres(a.t, sombre, type === 'title') })];
     return sansVide<Place>({ ph: type === 'title' ? { type } : { type, idx }, x: b.x, y: b.y, w: b.w, h: b.h, prompt: INVITES[type] ?? 'Texte', text: seul ? { ...duMasque.mise(a.g, a.p, true), levels: seul } : structuredClone(modèle!.text) });
@@ -753,13 +732,8 @@ export function importerOdp(octets: Uint8Array): { doc: SlidesDoc; warnings: str
   const RÔLES_DE_CONTENU = /^(title|subtitle|outline|text|graphic|object|chart|table|orgchart)$/;
   const cadresDe = (page: Element): Element[] => enfants(page, 'frame').filter((f) => RÔLES_DE_CONTENU.test(attr(f, 'class') ?? '')).slice(0, 40);
   const dispositionPour = (m: Maître, page: Element): SlideLayout => {
-    const rôles = cadresDe(page).map((f) => ({ ph: { type: RÔLES[attr(f, 'class')!] ?? 'obj' } }));
-    const s = signatureDe(rôles);
-    const native = dispositions.find((d) => d.maître === m.nom && d.signature === s);
-    if (native) return native;
-    if (signatureDe(m.places) === s) return ajouterDisposition(m, m.places, !dispositions.some((d) => d.maître === m.nom));
     let n = 0;
-    return ajouterDisposition(m, cadresDe(page).map((f) => { const r = attr(f, 'class')!; return placeInventée(m, f, RÔLES[r] ? r : 'object', RÔLES[r] === 'title' ? 0 : ++n); }), false);
+    return dispositions.pour(m, cadresDe(page).map((f) => { const r = RÔLES[attr(f, 'class')!] ? attr(f, 'class')! : 'object'; return placeInventée(m, f, r, RÔLES[r] === 'title' ? 0 : ++n); }));
   };
 
   // ----- Diapositives -----
@@ -773,7 +747,7 @@ export function importerOdp(octets: Uint8Array): { doc: SlidesDoc; warnings: str
       const layout = m ? dispositionPour(m, page) : undefined;
       const d = desPages.aspect('drawing-page', attr(page, 'style-name')).d;
       const fond = d.fill && d.fill !== 'none' ? desPages.fond(d) : null;
-      const lecteur = new LecteurOdp(odf, desPages, fichiers, pertes, liens, m?.nom);
+      const lecteur = new LecteurOdp(odf, desPages, fichiers, pertes, liens, m?.clé);
       lecteur.sombre = estSombre(fond ?? m?.fond ?? doc.background, luminance(thème.colors.tx1) > 0.5);
       const libres = (layout?.places ?? []).filter((p) => !estPied(p.ph.type));
       // Chaque contenu prend l'emplacement libre de son genre le plus proche.
@@ -781,9 +755,7 @@ export function importerOdp(octets: Uint8Array): { doc: SlidesDoc; warnings: str
         const type = RÔLES[rôle];
         if (estPied(type)) return layout?.places.find((p) => p.ph.type === type);
         const b = boîteDe(e);
-        const même = (p: Place): boolean => (type === 'title' ? /title$/i.test(p.ph.type) && p.ph.type !== 'subTitle' : type === 'subTitle' ? p.ph.type === 'subTitle' : !/title$/i.test(p.ph.type));
-        const choix = libres.filter(même).sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y))[0];
-        return choix && libres.splice(libres.indexOf(choix), 1)[0];
+        return prendrePlace(libres, type, b.x, b.y);
       });
       const visible = d['background-objects-visible'] !== 'false';
       if (visible) for (const p of m?.pieds ?? []) {
@@ -814,28 +786,10 @@ export function importerOdp(octets: Uint8Array): { doc: SlidesDoc; warnings: str
   });
 
   // ----- Autres dispositions, pour les diapositives à venir -----
-  for (const m of elMaîtres.slice(0, 40)) {
-    const lu2 = lireMaître(m);
-    if (!dispositions.some((d) => d.maître === lu2.nom)) ajouterDisposition(lu2, lu2.places, true);
-  }
-  const m0 = principal ? maîtres.get(nomPrincipal) : undefined;
-  if (m0 && maîtres.size < 4) {
-    const usuelles = fabriquerDispositions('simple', doc.width, doc.height);
-    for (const genre of ['title', 'obj', 'twoObj', 'titleOnly', 'blank']) {
-      if (dispositions.some((d) => d.kind === genre)) continue;
-      const u = usuelles.find((l) => l.id === genre)!;
-      const places = u.places.filter((p) => !estPied(p.ph.type)).map((p) => {
-        const titre = /title$/i.test(p.ph.type) && p.ph.type !== 'subTitle';
-        const modèle = m0.places.find((x) => (titre ? x.ph.type === 'title' : x.ph.type === 'obj'));
-        const mêmePlace = modèle && genre !== 'title' && (titre || genre === 'obj');
-        const levels = modèle?.text.levels && (p.ph.type === 'subTitle' ? [{ ...modèle.text.levels[0], bullet: undefined, margin: 0, indent: 0, align: 'center' as const }] : modèle.text.levels);
-        const haut = titre || !modèle || genre !== 'twoObj' ? {} : { y: modèle.y, h: modèle.h };
-        return { ...p, ph: { ...p.ph, ...(titre ? { type: 'title' } : {}) }, ...(mêmePlace ? { x: modèle.x, y: modèle.y, w: modèle.w, h: modèle.h } : haut), text: { ...(modèle?.text ?? p.text), ...(levels ? { levels: structuredClone(levels) } : {}) } };
-      });
-      ajouterDisposition(m0, places, false);
-    }
-  }
-  if (dispositions.length) doc.layouts = dispositions.map(({ maître: _m, signature: _s, ...l }) => l);
+  for (const m of elMaîtres.slice(0, 40)) dispositions.garder(lireMaître(m));
+  const m0 = maîtres.get(nomPrincipal);
+  if (m0 && maîtres.size < 4) dispositions.compléter(m0, doc.width, doc.height);
+  if (dispositions.toutes.length) doc.layouts = dispositions.toutes;
 
   // ----- Réglages -----
   for (const s of descendants(racineDesPages, 'section')) {
