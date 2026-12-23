@@ -1,5 +1,6 @@
-import { SheetEngine, formatNumber } from './engine';
-import { DEFAULT_COLS, DEFAULT_ROWS, MAX_COLS, MAX_ROWS, address, emptySheet, parseAddress, type SheetDoc } from './model';
+import { Classeur } from './classeur';
+import { MAX_COLS, MAX_ROWS, address, emptySheet, type SheetDoc } from './model';
+import { estFormatDeDate, interpréter } from './nombres';
 
 type Séparateur = ';' | ',' | '\t';
 
@@ -58,45 +59,53 @@ export function toCsv(lignes: string[][], séparateur = ';'): string {
   return `﻿${lignes.map((l) => l.map((v) => échapper(v, séparateur)).join(séparateur)).join('\r\n')}\r\n`;
 }
 
-export function sheetFromCsv(texte: string): { doc: SheetDoc; warnings: string[] } {
-  const sansBom = texte.replace(/^﻿/, '');
-  const séparateur = detectDelimiter(sansBom);
-  const lignes = parseCsv(sansBom, séparateur);
+export function sheetFromCsv(texte: string, séparateur?: Séparateur): { doc: SheetDoc; warnings: string[] } {
+  let source = texte.replace(/^\uFEFF/, '');
+  // Excel accepte « sep=; » en première ligne.
+  const annoncé = /^sep=(.)\r?\n/i.exec(source);
+  if (annoncé) source = source.slice(annoncé[0].length);
+  const s = séparateur ?? (annoncé && ';,\t'.includes(annoncé[1]) ? (annoncé[1] as Séparateur) : detectDelimiter(source));
+  const lignes = parseCsv(source, s);
   const doc = emptySheet();
-  const warnings: string[] = [];
-  let colonnes = 0;
+  const f = doc.feuilles[0];
+  const formats: Record<string, number> = {};
+  const rangs = new Map<string, number>();
+  let coupé = lignes.length > MAX_ROWS;
+  const largeurs: number[] = [];
   lignes.slice(0, MAX_ROWS).forEach((ligne, r) => {
-    ligne.slice(0, MAX_COLS).forEach((valeur, c) => {
-      // Un CSV « à l'anglaise » écrit 12.5 ; notre tableur attend 12,5.
-      const brut = séparateur !== ';' && /^-?\d+\.\d+$/.test(valeur) ? valeur.replace('.', ',') : valeur;
-      if (brut !== '') doc.cells[address(r, c)] = brut;
+    if (ligne.length > MAX_COLS) coupé = true;
+    ligne.slice(0, MAX_COLS).forEach((brut, c) => {
+      if (brut === '') return;
+      // Un CSV « à l'anglaise » écrit 1,234.5 pour 1234,5.
+      const { valeur, format } = interpréter(s === ',' && /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(brut) ? brut.replace(/,/g, '') : brut);
+      if (valeur === null) return;
+      const a = address(r, c);
+      f.cellules[a] = valeur;
+      if (r < 200) largeurs[c] = Math.max(largeurs[c] ?? 0, Math.min(40, brut.length));
+      if (!format) return;
+      let rang = rangs.get(format);
+      if (rang === undefined) rangs.set(format, (rang = doc.styles.push({ n: format }) - 1));
+      formats[a] = rang;
     });
-    colonnes = Math.max(colonnes, Math.min(ligne.length, MAX_COLS));
   });
-  if (lignes.length > MAX_ROWS || colonnes >= MAX_COLS) warnings.push(`Le fichier est trop grand : seuls ${MAX_ROWS} lignes et ${MAX_COLS} colonnes sont repris.`);
-  doc.rows = Math.max(DEFAULT_ROWS, Math.min(MAX_ROWS, lignes.length + 50));
-  doc.cols = Math.max(DEFAULT_COLS, Math.min(MAX_COLS, colonnes));
-  return { doc, warnings };
+  if (Object.keys(formats).length) f.formats = formats;
+  const colonnes = Object.fromEntries(largeurs.flatMap((l, c) => (l > 11 ? [[c, { l: Math.round(l * 7 + 16) }]] : [])));
+  if (Object.keys(colonnes).length) f.colonnes = colonnes;
+  return { doc, warnings: coupé ? [`Le fichier est trop grand : seuls ${MAX_ROWS} lignes et ${MAX_COLS} colonnes sont repris.`] : [] };
 }
 
-/** Exporte les valeurs (les résultats des formules, pas les formules), du coin A1 à la dernière cellule utilisée. */
-export function csvFromSheet(doc: SheetDoc): string {
-  const moteur = new SheetEngine(doc);
-  let dernièreLigne = -1;
-  let dernièreColonne = -1;
-  for (const adresse of Object.keys(doc.cells)) {
-    const a = parseAddress(adresse);
-    if (a && moteur.raw(a.r, a.c) !== '') {
-      dernièreLigne = Math.max(dernièreLigne, a.r);
-      dernièreColonne = Math.max(dernièreColonne, a.c);
-    }
-  }
-  const lignes: string[][] = [];
-  // La valeur, pas sa mise en forme : « 1,5 » et non « 1,50 € », pour qu'un CSV se relise comme des nombres.
-  const valeur = (r: number, c: number) => {
-    const v = moteur.value(r, c);
-    return typeof v === 'number' ? formatNumber(v, 'general') : moteur.display(r, c);
+/** La feuille affichée, en valeurs (les résultats, pas les formules), du coin A1 à la dernière cellule utilisée. */
+export function csvFromSheet(doc: SheetDoc, séparateur: ';' | '\t' = ';'): string {
+  const c = new Classeur(doc);
+  const { r: r2, c: c2 } = c.étendueVisible();
+  const e = c.étendue();
+  // La valeur, pas sa mise en forme : « 1,5 » et non « 1,50 € », pour qu'un CSV se relise comme des nombres. Une date reste une date.
+  const valeur = (r: number, k: number): string => {
+    const v = c.valeur(r, k);
+    return typeof v === 'number' && !estFormatDeDate(c.code(r, k)) ? String(Number(v.toPrecision(15))).replace('.', ',') : c.texte(r, k);
   };
-  for (let r = 0; r <= dernièreLigne; r++) lignes.push(Array.from({ length: dernièreColonne + 1 }, (_, c) => valeur(r, c)));
-  return toCsv(lignes);
+  const lignes = Array.from({ length: (e.r < 0 ? -1 : r2) + 1 }, (_, r) => Array.from({ length: c2 + 1 }, (_x, k) => valeur(r, k)));
+  while (lignes.length && lignes[lignes.length - 1].every((v) => v === '')) lignes.pop();
+  const largeur = Math.max(1, ...lignes.map((l) => l.findLastIndex((v) => v !== '') + 1));
+  return toCsv(lignes.map((l) => l.slice(0, largeur)), séparateur);
 }

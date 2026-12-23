@@ -39,6 +39,13 @@ export class PaquetOoxml {
     } catch {
       throw new FormatError(invalide);
     }
+    // Certains outils écrivent « xl\\Workbook.xml » : les chemins sont remis à la norme.
+    const noms = Object.keys(this.fichiers);
+    if (noms.some((n) => n.includes('\\')) || !this.fichiers['[Content_Types].xml']) {
+      for (const n of noms) this.fichiers[n.replace(/\\/g, '/').replace(/^\[content_types\]\.xml$/i, '[Content_Types].xml')] ??= this.fichiers[n];
+      const bas = new Map(Object.keys(this.fichiers).map((n) => [n.toLowerCase(), n]));
+      this.fichiers = new Proxy(this.fichiers, { get: (t, n) => (typeof n === 'string' ? (t[n] ?? t[bas.get(n.toLowerCase()) ?? '']) : undefined) });
+    }
   }
 
   xml(chemin: string): Document | null {

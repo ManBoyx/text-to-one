@@ -6,6 +6,8 @@ import { FormatError } from './errors';
 
 export function analyserXml(source: Uint8Array | string, message = 'Ce fichier est endommagé : son contenu est illisible.'): Document {
   const texte = typeof source === 'string' ? source : source[0] === 0xff || source[0] === 0xfe ? new TextDecoder(source[0] === 0xff ? 'utf-16le' : 'utf-16be').decode(source) : strFromU8(source);
+  // Des entités définies dans le fichier peuvent se multiplier à l'infini et bloquer l'ordinateur : aucun vrai document n'en a besoin.
+  if (/<!ENTITY/i.test(texte.slice(0, 20000))) throw new FormatError(message);
   let doc: Document;
   try {
     doc = new DOMParser().parseFromString(texte.replace(/^\uFEFF/, ''), 'application/xml');
