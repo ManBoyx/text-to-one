@@ -14,7 +14,7 @@ import { préférences } from '../ui/preferences';
 export const auteur = (): string => préférences().auteur.trim() || 'Moi';
 const estampille = (état: EditorState, type: 'insertion' | 'suppression'): Mark => état.schema.marks[type].create({ auteur: auteur(), date: new Date().toISOString().slice(0, 16) });
 
-const SANS_SUIVI = 'sansSuivi';
+export const SANS_SUIVI = 'sansSuivi';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {

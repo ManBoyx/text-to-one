@@ -165,6 +165,66 @@ test.describe('styles et texte', () => {
   });
 });
 
+test.describe('outils', () => {
+  test('trier des paragraphes, une liste et un tableau', async ({ page }) => {
+    const li = (x: string): Noeud => ({ type: 'listItem', content: [p(x)] });
+    const cellule = (x: string, type = 'tableCell'): Noeud => ({ type, attrs: { colspan: 1, rowspan: 1 }, content: [p(x)] });
+    const ligne = (a: string, b: string, type?: string): Noeud => ({ type: 'tableRow', content: [cellule(a, type), cellule(b, type)] });
+    await ouvrir(page, [p('Zoé'), p('Élan'), p('abeille'), { type: 'bulletList', content: [li('point 10'), li('point 9')] }, { type: 'table', content: [ligne('Nom', 'Note', 'tableHeader'), ligne('Léa', '12'), ligne('Paul', '9')] }, p('Fin')]);
+    const trier = async (sens: 'up' | 'down') => { await page.locator('.ruban .tb-trier:visible, .ruban [title="Trier les lignes d’après cette colonne"]:visible').first().click(); await page.locator(`[data-action="format:sort-${sens}"]`).click(); };
+    await page.evaluate(() => {
+      const ps = document.querySelectorAll('.document > p');
+      (document.querySelector('.document') as HTMLElement).focus();
+      getSelection()!.setBaseAndExtent(ps[0].firstChild!, 0, ps[2].firstChild!, 3);
+    });
+    await page.waitForTimeout(80);
+    await trier('up');
+    await expect(document_(page).locator('> p')).toHaveText(['abeille', 'Élan', 'Zoé', 'Fin']);
+    await document_(page).locator('li').first().click();
+    await trier('up');
+    await expect(document_(page).locator('li')).toHaveText(['point 9', 'point 10']);
+    await document_(page).locator('td', { hasText: '12' }).click();
+    await trier('up');
+    await expect(document_(page).locator('tr')).toHaveText(['NomNote', 'Paul9', 'Léa12']);
+    await page.keyboard.press('Control+z');
+    await expect(document_(page).locator('tr')).toHaveText(['NomNote', 'Léa12', 'Paul9']);
+  });
+
+  test('du texte au tableau, et retour', async ({ page }) => {
+    await ouvrir(page, [p('Nom ; Âge'), p('Léa ; 12'), p('Fin')]);
+    await page.evaluate(() => {
+      const ps = document.querySelectorAll('.document > p');
+      (document.querySelector('.document') as HTMLElement).focus();
+      getSelection()!.setBaseAndExtent(ps[0].firstChild!, 0, ps[1].firstChild!, 3);
+    });
+    await page.waitForTimeout(80);
+    await ongletDuRuban(page, 'insertion');
+    await page.locator('[data-action="insert:text-to-table"]').click();
+    await expect(document_(page).locator('td')).toHaveText(['Nom ', 'Âge', 'Léa ', '12']);
+    await ongletDuRuban(page, 'tableau');
+    await page.locator('[data-action="table:to-text"]').click();
+    await expect(document_(page).locator('table')).toHaveCount(0);
+    await expect(document_(page).locator('> p').first()).toHaveText(/^Nom\s+Âge$/);
+  });
+
+  test('comparer avec un autre document montre les différences, et « tout refuser » rend l’ancien', async ({ page }) => {
+    const ancien = { type: 'doc', content: [p('Le chat noir dort.'), p('Un passage en moins.'), p('Fin')] };
+    const doc = { type: 'doc', content: [p('Le chien noir dort.'), p('Fin')] };
+    const fichier = (nom: string, d: unknown) => ({ path: `/docs/${nom}`, name: nom, bytes: Array.from(packTto(d as never)) });
+    await installerFauxPont(page, { init: { type: 'file', file: fichier('Nouveau.tto', doc) } });
+    await page.goto('/');
+    await page.evaluate((f) => { (window as any).__faux.scénario.prochaineOuverture = { status: 'opened', file: f }; }, fichier('Ancien.tto', ancien));
+    await document_(page).locator('p').first().click();
+    await ongletDuRuban(page, 'revision');
+    await page.locator('[data-action="review:compare"]').click();
+    await expect(document_(page).locator('ins')).toHaveText(['chien']);
+    await expect(document_(page).locator('del')).toHaveText(['chat', 'Un passage en moins.']);
+    await page.locator('.ruban [title="Refuser la modification"]').locator('xpath=following-sibling::button').or(page.locator('[data-action="review:reject"] + button')).first().click();
+    await page.locator('[data-action="review:reject-all"]').click();
+    await expect(document_(page).locator('> p')).toHaveText(['Le chat noir dort.', 'Un passage en moins.', 'Fin']);
+  });
+});
+
 test.describe('références', () => {
   test('les légendes se numérotent, se listent, et un renvoi y mène', async ({ page }) => {
     await ouvrir(page, [p('Haut'), titre('Le ciel'), p('Fin'), { type: 'pageBreak' }, p('Dessous')]);

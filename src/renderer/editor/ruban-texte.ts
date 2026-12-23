@@ -1,14 +1,15 @@
 import type { Editor } from '@tiptap/core';
 import { CellSelection, selectedRect, isInTable } from '@tiptap/pm/tables';
 import {
-  AArrowDown, AArrowUp, AlignCenter, AlignHorizontalSpaceAround, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine,
-  BarChart3, Baseline, Bold, BookOpenText, Captions, CaseSensitive, Check, CheckCheck, Columns2, Crosshair, Eraser, FileText, Film, Frame, GitCompareArrows, Grid2x2, Grid2x2X, Heading, Highlighter, Image as IcôneImage, Indent, Italic, LayoutTemplate, Library, Link as IcôneLien, List,
+  AArrowDown, AArrowUp, AlignCenter, AlignHorizontalSpaceAround, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDownAZ, ArrowDownToLine, ArrowDownZA, ArrowLeftToLine, ArrowRightToLine, ArrowUpToLine,
+  BarChart3, Baseline, Bold, BookOpenText, Captions, CaseSensitive, Check, CheckCheck, Columns2, Crosshair, Eraser, FileDiff, FileText, Film, Frame, GitCompareArrows, Grid2x2, Grid2x2X, Heading, Highlighter, Image as IcôneImage, Indent, Italic, LayoutTemplate, Library, Link as IcôneLien, List,
   ListOrdered, ListTodo, ListTree, Maximize, MessageSquare, MessageSquarePlus, Minus, Omega, Outdent, PaintBucket, Paintbrush, Palette, PanelBottom, PanelLeft, PanelTop, Pencil, Pilcrow, Plus, Printer, Quote, RectangleHorizontal, RectangleVertical, RemoveFormatting, Replace, Ruler,
-  Scaling, Search, SeparatorHorizontal, Settings2, Sigma, SpellCheck, Square, Stamp, Strikethrough, Subscript, Superscript, Table as IcôneTableau, TableCellsMerge, TableCellsSplit, TextCursorInput, Trash2, Underline, Volume2, WholeWord, X, ZoomIn, ZoomOut, CalendarDays, Hash, BookMarked, PanelRight,
+  Scaling, Search, SeparatorHorizontal, Settings2, Sigma, SpellCheck, Square, Stamp, Strikethrough, Subscript, Superscript, Table as IcôneTableau, TableCellsMerge, TableCellsSplit, TableProperties, TextCursorInput, Trash2, Underline, Volume2, WholeWord, X, ZoomIn, ZoomOut, CalendarDays, Hash, BookMarked, PanelRight,
 } from 'lucide';
 import { MARGES, PAPIERS } from '../../shared/mise-en-page';
 import { type SOULIGNEMENTS } from '../../shared/blocs-texte';
 import { JEUX_DE_STYLES, STYLES, listeDesStyles, miseEnForme, pileDePolices } from '../../shared/styles-texte';
+import type { Bridge } from '../../shared/bridge';
 import { fr } from '../fr';
 import { el, icône } from '../ui/dom';
 import type { Entrée } from '../ui/menu';
@@ -20,6 +21,7 @@ import { runAction, type EditorAction, type EditorUi } from './actions';
 import { CASSES, appliquerStyle, changerCasse, changerNoeud, changerPage, changerStyles, changerTaille, formeDeLaSélection, insérerLégende, noeudAutour, pageDuDocument, policeCourante, styleCourant, stylesDuDocument, tailleCourante, type Pinceau } from './commandes-texte';
 import { grilleDeSignes, numéroter, ouvrirImage, ouvrirMiseEnPage, ouvrirNote, ouvrirParagraphe, ouvrirPolice, ouvrirRenvoi, ouvrirSommaire, ouvrirStatistiques, ouvrirStyle, ouvrirZone, retirerNuméros, tournerPage } from './fenetres-texte';
 import { menuDesCitations, menuDesNormes, menuDesSources, ouvrirBibliographie } from './sources';
+import { comparerAvec, enTableau, enTexte, trier } from './outils-texte';
 import { listerCommentaires, listerRévisions } from './relecture';
 
 export interface OutilsDuRuban {
@@ -30,6 +32,7 @@ export interface OutilsDuRuban {
   vue: { web: boolean; basculer(): void };
   lecture: { active: boolean; basculer(): void };
   ajusterZoom(quoi: 'largeur' | 'page'): void;
+  bridge: Bridge;
 }
 
 const INTERLIGNES = [1, 1.15, 1.5, 2, 2.5, 3];
@@ -227,6 +230,10 @@ export function ongletsTexte(éditeur: Editor, ui: EditorUi, outils: OutilsDuRub
     bouton('format:align-justify', AlignJustify, fr.toolbar.alignJustify, () => éditeur.isActive({ textAlign: 'justify' }), { raccourci: 'Ctrl+Maj+J' }),
   ];
 
+  const menuDeTri = (): Entrée[] => [
+    { libellé: 'De A à Z, du plus petit au plus grand', icône: ArrowDownAZ, action: 'format:sort-up', faire: () => trier(éditeur, 1, ui.notify) },
+    { libellé: 'De Z à A, du plus grand au plus petit', icône: ArrowDownZA, action: 'format:sort-down', faire: () => trier(éditeur, -1, ui.notify) },
+  ];
   return [
     {
       id: 'accueil',
@@ -286,6 +293,7 @@ export function ongletsTexte(éditeur: Editor, ui: EditorUi, outils: OutilsDuRub
                   { type: 'menu', titre: fr.toolbar.lineHeight, icône: Pilcrow, classe: 'tb-lineheight', menu: interlignes },
                   { type: 'couleur', titre: 'Couleur de fond du paragraphe', icône: PaintBucket, classe: 'tb-para-fond', aucune: 'Aucune', courante: () => (paragraphe().fond as string | null) ?? null, appliquer: (c) => chaîne().setParagraphe({ fond: c }).run() },
                   { type: 'menu', titre: 'Bordure du paragraphe', icône: Square, menu: () => [[null, 'Aucune'], ['cadre', 'Cadre'], ['bas', 'Trait en bas'], ['haut', 'Trait en haut'], ['gauche', 'Trait à gauche']].map(([b, libellé]): Entrée => ({ libellé: libellé!, cochée: (paragraphe().bordure ?? null) === b, faire: () => chaîne().setParagraphe({ bordure: b }).run() })) },
+                  { type: 'menu', titre: 'Trier', icône: ArrowDownAZ, classe: 'tb-trier', menu: menuDeTri },
                 ],
               ],
             },
@@ -308,7 +316,7 @@ export function ongletsTexte(éditeur: Editor, ui: EditorUi, outils: OutilsDuRub
       titre: 'Insertion',
       groupes: [
         { titre: 'Pages', contenu: [grand('insert:page-break', SeparatorHorizontal, `${fr.toolbar.pageBreak} (Ctrl+Entrée)`, 'Saut de page')] },
-        { titre: 'Tableaux', contenu: [{ type: 'menu', titre: fr.toolbar.table, icône: IcôneTableau, libellé: 'Tableau', grand: true, classe: 'tb-table', contenu: (fermer) => grilleDeTableau((r, c) => { fermer(); insérerTableau(r, c); }) }] },
+        { titre: 'Tableaux', contenu: [{ type: 'menu', titre: fr.toolbar.table, icône: IcôneTableau, libellé: 'Tableau', grand: true, classe: 'tb-table', contenu: (fermer) => grilleDeTableau((r, c) => { fermer(); insérerTableau(r, c); }) }, { titre: 'Faire un tableau avec les lignes choisies', libellé: 'Convertir en tableau', icône: TableProperties, grand: true, action: 'insert:text-to-table', faire: () => enTableau(éditeur, ui.notify) }] },
         { titre: 'Illustrations', contenu: [grand('insert:image', IcôneImage, fr.toolbar.image, 'Image'), grand('insert:media', Film, fr.toolbar.media, 'Son ou vidéo'), { titre: 'Insérer une zone de texte', libellé: 'Zone de texte', icône: Frame, grand: true, action: 'insert:zone', faire: () => chaîne().insérerZone().run() }] },
         { titre: 'Liens', contenu: [{ ...grand('insert:link', IcôneLien, fr.toolbar.link, 'Lien'), actif: actif('link') }, { titre: 'Ajouter un commentaire', libellé: 'Commentaire', icône: MessageSquarePlus, grand: true, action: 'insert:comment', faire: () => outils.commenter() }] },
         {
@@ -426,6 +434,7 @@ export function ongletsTexte(éditeur: Editor, ui: EditorUi, outils: OutilsDuRub
             { type: 'menu', titre: 'Refuser la modification', libellé: 'Refuser', icône: X, grand: true, action: 'review:reject', faire: () => trancher(false), menu: () => [{ libellé: 'Refuser et passer à la suivante', icône: X, faire: () => trancher(false) }, { libellé: 'Tout refuser', action: 'review:reject-all', faire: () => chaîne().trancher(false).run() }] },
           ],
         },
+        { titre: 'Comparer', contenu: [{ titre: 'Montrer les différences avec un autre document', libellé: 'Comparer', icône: FileDiff, grand: true, action: 'review:compare', faire: () => void comparerAvec(éditeur, outils.bridge, ui.notify) }] },
       ],
     },
     {
@@ -463,6 +472,11 @@ export function ongletsTexte(éditeur: Editor, ui: EditorUi, outils: OutilsDuRub
               alignements.map((a) => ({ ...(a as DéfBouton), action: undefined })),
             ],
           }],
+        },
+        {
+          titre: 'Données',
+          icône: ArrowDownAZ,
+          contenu: [{ rangées: [[{ type: 'menu', titre: 'Trier les lignes d’après cette colonne', libellé: 'Trier', icône: ArrowDownAZ, menu: menuDeTri }], [simple('Remplacer le tableau par son texte', Pilcrow, () => enTexte(éditeur), { libellé: 'Convertir en texte', action: 'table:to-text' })]] }],
         },
         {
           titre: 'Bordures',

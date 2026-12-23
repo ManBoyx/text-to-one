@@ -272,6 +272,7 @@ export function créerSession(hôte: HTMLElement, bridge: Bridge, options: { id?
       vue: { get web() { return !moteur.actif; }, basculer: () => basculerVue(moteur.actif) },
       lecture,
       ajusterZoom,
+      bridge,
     }),
     annuler: { possible: () => éditeur.can().undo(), faire: () => void runAction('edit:undo', éditeur, ui) },
     rétablir: { possible: () => éditeur.can().redo(), faire: () => void runAction('edit:redo', éditeur, ui) },
